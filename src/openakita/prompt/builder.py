@@ -28,6 +28,7 @@ from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any, Optional
 
 from ..llm.cache import SYSTEM_PROMPT_CONTEXT_BOUNDARY, SYSTEM_PROMPT_CONTEXT_END
+from ..localization import current_locale, normalize_locale
 from .budget import BudgetConfig, apply_budget, estimate_tokens
 from .compiler import check_compiled_outdated, compile_all, get_compiled_content
 from .retriever import retrieve_memory
@@ -1172,66 +1173,70 @@ def _build_session_metadata_section(
     session_context: dict | None = None,
     model_display_name: str = "",
 ) -> str:
-    """构建会话元数据段落，注入当前会话信息。
-
-    类似 Cursor 的 <user_info> 标签，让 LLM 感知当前会话环境。
-    """
+    """Render current session metadata in the selected presentation language."""
     if not session_context and not model_display_name:
         return ""
 
-    lines = ["## 当前会话"]
+    context = session_context or {}
+    lang = context.get("language") or current_locale()
+    chinese = normalize_locale(lang) == "zh"
 
-    # 注意：当前模型不再在此处单列。`_build_arch_section` 已经以
-    # "powered by **{model}**" 的形式标注了模型；两处同时输出会让
-    # system prompt 多出一行重复信息，且会把 model 字符串复制成两份，
-    # 影响 cache 命中。仅在 arch_section 不输出（极端兜底）时才回退。
+    def label(english: str, translated: str) -> str:
+        return translated if chinese else english
+
+    lines = [label("## Current session", "## 当前会话")]
+
     if model_display_name and not _arch_section_includes_model():
-        lines.append(f"- **当前模型**: {model_display_name}")
+        lines.append(f"- **{label('Current model', '当前模型')}**: {model_display_name}")
 
     if session_context:
-        lang = session_context.get("language", "")
-        if lang:
-            _lang_names = {"zh": "中文", "en": "English", "ja": "日本語"}
-            lang_name = _lang_names.get(lang, lang)
-            lines.append(f"- **会话语言**: {lang_name}")
-            lines.append(
-                f"  - 所有回复、错误提示、状态文案均使用 **{lang_name}** 输出，"
-                f"除非用户在消息中明确切换了语言。"
-            )
+        primary = str(lang).strip().replace("_", "-").lower().split("-")[0]
+        names = {"zh": "中文", "en": "English", "ja": "Japanese", "es": "Spanish"}
+        fallback_name = (
+            primary if primary.isascii() and primary.isalpha() and 2 <= len(primary) <= 3
+            else "English"
+        )
+        lang_name = names.get(primary, fallback_name)
+        lines.append(f"- **{label('Session language', '会话语言')}**: {lang_name}")
+        lines.append(label(
+            f"  - Use **{lang_name}** for replies, error messages and status text, "
+            "unless the user explicitly requests a different language.",
+            f"  - 所有回复、错误提示、状态文案均使用 **{lang_name}** 输出，"
+            "除非用户在消息中明确切换了语言。",
+        ))
 
-        _channel_display = {
-            "desktop": "桌面端",
-            "cli": "CLI 终端",
+        channel_names = {
+            "desktop": label("Desktop", "桌面端"),
+            "cli": label("CLI terminal", "CLI 终端"),
             "telegram": "Telegram",
-            "feishu": "飞书",
-            "dingtalk": "钉钉",
-            "wecom": "企业微信",
+            "feishu": label("Feishu", "飞书"),
+            "dingtalk": label("DingTalk", "钉钉"),
+            "wecom": label("WeCom", "企业微信"),
             "qq": "QQ",
             "onebot": "OneBot",
         }
-        sid = session_context.get("session_id", "")
-        channel = session_context.get("channel", "unknown")
-        chat_type = session_context.get("chat_type", "private")
-        has_sub = session_context.get("has_sub_agents", False)
-
-        channel_name = _channel_display.get(channel, channel)
-        chat_type_name = {"private": "私聊", "group": "群聊", "thread": "话题"}.get(
-            chat_type, chat_type
-        )
+        sid = context.get("session_id", "")
+        channel = context.get("channel", "unknown")
+        chat_type = context.get("chat_type", "private")
+        channel_name = channel_names.get(channel, channel)
+        chat_type_name = {
+            "private": label("Private", "私聊"),
+            "group": label("Group", "群聊"),
+            "thread": label("Thread", "话题"),
+        }.get(chat_type, chat_type)
 
         if sid:
-            lines.append(f"- **会话 ID**: {sid}")
-        lines.append(f"- **通道**: {channel_name}")
-        lines.append(f"- **类型**: {chat_type_name}")
-        if has_sub:
-            sub_count = session_context.get("sub_agent_count", 0)
-            if sub_count:
-                lines.append(
-                    f"- **子 Agent 协作记录**: {sub_count} 条"
-                    "（可通过 get_session_context 查询详情）"
-                )
-            else:
-                lines.append("- **子 Agent 协作记录**: 有（可通过 get_session_context 查询详情）")
+            lines.append(f"- **{label('Session ID', '会话 ID')}**: {sid}")
+        lines.append(f"- **{label('Channel', '通道')}**: {channel_name}")
+        lines.append(f"- **{label('Type', '类型')}**: {chat_type_name}")
+        if context.get("has_sub_agents", False):
+            count = context.get("sub_agent_count", 0)
+            lines.append(label(
+                f"- **Sub-agent collaboration records**: {count or 'Present'} "
+                "(see get_session_context for details)",
+                f"- **子 Agent 协作记录**: {str(count) + ' 条' if count else '有'}"
+                "（可通过 get_session_context 查询详情）",
+            ))
 
     return "\n".join(lines)
 

@@ -29,6 +29,7 @@ from typing import TYPE_CHECKING, Any
 
 from ...config import settings
 from ...core.policy_v2 import ApprovalClass
+from ...localization import localize
 from ..path_safety import resolve_within_root
 from ..tool_result import (
     ToolResultPayload,
@@ -248,10 +249,13 @@ class FilesystemHandler:
             )
         except Exception:
             pass
-        return (
+        return localize(
+            f"❌ Path whitelist denied {op}: {result.reason} ({result.safe_ref}). "
+            "Use a file within an approved workspace, or ask the operator to review "
+            "the allowed workspace paths in Security Policy.",
             f"❌ 路径名单拒绝 {op}: {result.reason} ({result.safe_ref})。"
             "请在 安全策略 → 路径名单 → 允许访问的工作区 中添加该目录，"
-            "或将文件复制到当前工作区。"
+            "或将文件复制到当前工作区。",
         )
 
     async def handle(self, tool_name: str, params: dict[str, Any]) -> str:

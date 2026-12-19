@@ -18,6 +18,8 @@ from datetime import datetime
 from enum import Enum
 from typing import Any
 
+from ..localization import default_locale
+
 logger = logging.getLogger(__name__)
 
 DEDUP_TIME_WINDOW_SECONDS = 30
@@ -115,7 +117,7 @@ class SessionConfig:
     """
 
     max_history: int = 2000  # 硬安全上限（日常由 _trim_old_metadata 控制体积，此值仅为极端兜底）
-    language: str = "zh"  # 语言
+    language: str = field(default_factory=default_locale)
     model: str | None = None  # 覆盖默认模型
     custom_prompt: str | None = None  # 自定义系统提示
     auto_summarize: bool = True  # 是否自动摘要长对话
@@ -1148,7 +1150,7 @@ class Session:
             context=SessionContext.from_dict(data.get("context") or {}),
             config=SessionConfig(
                 max_history=max(config_data.get("max_history", 2000), 500),
-                language=config_data.get("language", "zh"),
+                language=config_data.get("language", default_locale()),
                 model=config_data.get("model"),
                 custom_prompt=config_data.get("custom_prompt"),
                 auto_summarize=config_data.get("auto_summarize", True),

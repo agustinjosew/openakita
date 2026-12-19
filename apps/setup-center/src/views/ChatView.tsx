@@ -4155,7 +4155,10 @@ export function ChatView({
       // history 轮询补齐；要挂载仍在跑的 turn 走 202 steered → GET
       // /api/chat/resume（用 since_seq，仅在**同一** turn 内 replay）。POST
       // /api/chat 永远是开新 turn，因此这里固定不带 Last-Event-ID。
-      const _headers: Record<string, string> = { "Content-Type": "application/json" };
+      const _headers: Record<string, string> = {
+        "Content-Type": "application/json",
+        "Accept-Language": i18n.language?.startsWith("zh") ? "zh" : "en",
+      };
       const requestBody = JSON.stringify(body);
       const fetchStartedAt = performance.now();
       logger.info("ChatTiming", "before_fetch", {
@@ -5854,7 +5857,7 @@ export function ChatView({
         return updated;
       });
     }
-  }, [pendingAttachments, isCurrentConvStreaming, activeConvId, chatMode, selectedEndpoint, selectedEndpointPolicy, apiBase, slashCommands, endpoints.length, thinkingMode, thinkingDepth, t, setInputValue, updateActiveOrgCommand]);
+  }, [pendingAttachments, isCurrentConvStreaming, activeConvId, chatMode, selectedEndpoint, selectedEndpointPolicy, apiBase, slashCommands, endpoints.length, thinkingMode, thinkingDepth, t, i18n.language, setInputValue, updateActiveOrgCommand]);
 
   const startupReattachDoneRef = useRef(false);
   useEffect(() => {

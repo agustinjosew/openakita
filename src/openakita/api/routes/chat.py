@@ -28,6 +28,7 @@ from openakita.core.context_stats import (
     merge_context_snapshot_into_usage,
 )
 from openakita.core.engine_bridge import engine_stream, is_dual_loop, to_engine
+from openakita.localization import apply_request_locale
 
 from ..schemas import (
     AttachmentInfo,
@@ -1493,6 +1494,11 @@ async def _stream_chat(
                     create_if_missing=True,
                 )
                 if session:
+                    apply_request_locale(
+                        session,
+                        http_request.headers.get("accept-language")
+                        if http_request is not None else None,
+                    )
                     # C14 re-audit (D2): make the entry classifier the single
                     # source of truth for **all** sessions, even attended SSE
                     # ones. For ``channel="desktop"`` classifier returns
@@ -3476,6 +3482,7 @@ async def chat_sync(request: Request, body: ChatRequest):
                     create_if_missing=True,
                 )
                 if session is not None:
+                    apply_request_locale(session, request.headers.get("accept-language"))
                     apply_classification_to_session(session, classify_entry("api-sync"))
                     if body.agent_profile_id:
                         _apply_agent_profile(session, body.agent_profile_id)

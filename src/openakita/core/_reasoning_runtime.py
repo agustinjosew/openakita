@@ -40,6 +40,7 @@ from openakita.agent.resource_budget import (
 
 from ..api.routes.websocket import broadcast_event
 from ..config import settings
+from ..localization import localize
 from ..llm.converters.tools import PARSE_ERROR_KEY
 from ..prompt.turn_context import extract_context
 from ..sessions.model_transcript import (
@@ -2066,7 +2067,7 @@ class ReasoningEngine:
                         summary=str(state.cancel_reason or "用户主动停止"),
                         next_step_hint='如需重启，发送新的指令或回复"继续"',
                     )
-                    yield {"type": "text_delta", "content": "✅ 任务已停止。"}
+                    yield {"type": "text_delta", "content": localize("✅ Task stopped.", "✅ 任务已停止。")}
                     yield {"type": "done"}
                     return
 
@@ -2177,7 +2178,7 @@ class ReasoningEngine:
                         yield {
                             "type": "error",
                             "code": "illegal_state",
-                            "message": "上一条消息正在收尾，请稍候再试或新建会话。",
+                            "message": localize("The previous turn is finishing. Try again shortly or start a new conversation.", "上一条消息正在收尾，请稍候再试或新建会话。"),
                         }
                         yield {"type": "done"}
                         return
@@ -2552,7 +2553,7 @@ class ReasoningEngine:
                             yield {"type": "text_replace", "content": ""}
                         yield {
                             "type": "chain_text",
-                            "content": "当前模型不可用，正在切换到备用模型...",
+                            "content": localize("Current model unavailable. Switching to a fallback model...", "当前模型不可用，正在切换到备用模型..."),
                             "icon": "refresh",
                         }
                         no_tool_call_count = 0
@@ -3002,7 +3003,7 @@ class ReasoningEngine:
                         )
                         if _streamed_text:
                             yield {"type": "text_replace", "content": ""}
-                        yield {"type": "chain_text", "content": "任务尚未完成，继续处理..."}
+                        yield {"type": "chain_text", "content": localize("Task is not complete. Continuing...", "任务尚未完成，继续处理...")}
                         react_trace.append(_iter_trace)
                         try:
                             state.transition(TaskStatus.VERIFYING)
@@ -3542,7 +3543,7 @@ class ReasoningEngine:
                         )
                         if _cached_result is not None:
                             _cached_text = str(_cached_result.get("content", ""))
-                            yield {"type": "chain_text", "content": f"{tool_name} 使用缓存结果"}
+                            yield {"type": "chain_text", "content": localize(f"Using cached result for {tool_name}", f"{tool_name} 使用缓存结果")}
                             yield {
                                 "type": "tool_call_start",
                                 "tool": tool_name,
@@ -4389,7 +4390,7 @@ class ReasoningEngine:
                         for _new_msg in working_messages[_msg_count_before:]:
                             _content = _new_msg.get("content", "")
                             if "[系统提示-用户跳过步骤]" in _content:
-                                yield {"type": "chain_text", "content": "用户跳过了当前步骤"}
+                                yield {"type": "chain_text", "content": localize("The user skipped the current step.", "用户跳过了当前步骤")}
                             elif "[用户插入消息]" in _content:
                                 _preview = (
                                     _content.split("]")[1].split("\n")[0].strip()
@@ -4803,7 +4804,7 @@ class ReasoningEngine:
             yield {
                 "type": "error",
                 "code": "illegal_state",
-                "message": "上一条消息正在收尾，请稍候再试或新建会话。",
+                "message": localize("The previous turn is finishing. Try again shortly or start a new conversation.", "上一条消息正在收尾，请稍候再试或新建会话。"),
             }
             with contextlib.suppress(Exception):
                 await broadcast_event("pet-status-update", {"status": "error"})
@@ -4842,53 +4843,54 @@ class ReasoningEngine:
         match tool_name:
             case "read_file":
                 path = args.get("path") or args.get("file") or ""
-                fname = path.rsplit("/", 1)[-1].rsplit("\\", 1)[-1] if path else "文件"
-                return f"正在读取 {fname}..."
+                fname = path.rsplit("/", 1)[-1].rsplit("\\", 1)[-1] if path else localize("file", "文件")
+                return localize(f"Reading {fname}...", f"正在读取 {fname}...")
             case "write_file":
                 path = args.get("path") or ""
-                fname = path.rsplit("/", 1)[-1].rsplit("\\", 1)[-1] if path else "文件"
-                return f"正在写入 {fname}..."
+                fname = path.rsplit("/", 1)[-1].rsplit("\\", 1)[-1] if path else localize("file", "文件")
+                return localize(f"Writing {fname}...", f"正在写入 {fname}...")
             case "edit_file":
                 path = args.get("path") or ""
-                fname = path.rsplit("/", 1)[-1].rsplit("\\", 1)[-1] if path else "文件"
-                return f"正在编辑 {fname}..."
+                fname = path.rsplit("/", 1)[-1].rsplit("\\", 1)[-1] if path else localize("file", "文件")
+                return localize(f"Editing {fname}...", f"正在编辑 {fname}...")
             case "grep" | "search" | "ripgrep" | "search_files":
                 pattern = str(args.get("pattern") or args.get("query") or "")[:50]
-                return f'搜索 "{pattern}"...'
+                return localize(f'Searching for "{pattern}"...', f'搜索 "{pattern}"...')
             case "web_search":
                 query = str(args.get("query") or "")[:50]
-                return f'在网上搜索 "{query}"...'
+                return localize(f'Searching the web for "{query}"...', f'在网上搜索 "{query}"...')
             case "execute_code" | "run_code" | "run_command":
                 cmd = str(args.get("command") or args.get("code") or "")[:60]
-                return f"执行命令: {cmd}..." if cmd else "执行代码..."
+                return (localize(f"Executing command: {cmd}...", f"执行命令: {cmd}...")
+                        if cmd else localize("Executing code...", "执行代码..."))
             case "browser_navigate":
                 url = str(args.get("url") or "")[:60]
-                return f"访问 {url}..."
+                return localize(f"Visiting {url}...", f"访问 {url}...")
             case "browser_screenshot":
-                return "截取页面截图..."
+                return localize("Capturing page screenshot...", "截取页面截图...")
             case "create_todo":
                 summary = str(args.get("task_summary") or "")[:40]
-                return f"制定计划: {summary}..."
+                return localize(f"Creating plan: {summary}...", f"制定计划: {summary}...")
             case "update_todo_step":
                 idx = args.get("step_index", "")
                 status = args.get("status", "")
-                return f"更新计划步骤 {idx} → {status}"
+                return localize(f"Updating plan step {idx} → {status}", f"更新计划步骤 {idx} → {status}")
             case "switch_persona":
                 preset = args.get("preset_name", "")
-                return f"切换角色: {preset}..."
+                return localize(f"Switching persona: {preset}...", f"切换角色: {preset}...")
             case "get_persona_profile":
-                return "获取当前人格配置..."
+                return localize("Getting current persona configuration...", "获取当前人格配置...")
             case "ask_user":
                 q = str(args.get("question") or "")[:40]
-                return f'向用户提问: "{q}"...'
-            case "list_files" | "list_dir":
+                return localize(f'Asking the user: "{q}"...', f'向用户提问: "{q}"...')
+            case "list_files" | "list_dir" | "list_directory":
                 path = str(args.get("path") or args.get("directory") or ".")
-                return f"列出目录 {path}..."
+                return localize(f"Listing directory {path}...", f"列出目录 {path}...")
             case "deliver_artifacts":
-                return "交付文件..."
+                return localize("Delivering files...", "交付文件...")
             case _:
                 params = ", ".join(f"{k}" for k in list(args.keys())[:3])
-                return f"调用 {tool_name}({params})..."
+                return localize(f"Calling {tool_name}({params})...", f"调用 {tool_name}({params})...")
 
     @staticmethod
     def _summarize_tool_result(tool_name: str, result_text: str) -> str:
@@ -4903,46 +4905,48 @@ class ReasoningEngine:
         if is_error:
             # 提取第一行错误信息
             first_line = r.split("\n")[0][:120]
-            return f"出错: {first_line}"
+            return localize(f"Error: {first_line}", f"出错: {first_line}")
         r_len = len(r)
         match tool_name:
             case "read_file":
                 lines = r.count("\n") + 1
-                return f"已读取 ({lines} 行, {r_len} 字符)"
+                return localize(f"Read ({lines} lines, {r_len} characters)", f"已读取 ({lines} 行, {r_len} 字符)")
             case "grep" | "search" | "ripgrep" | "search_files":
                 matches = r.count("\n") + 1 if r else 0
-                return f"找到 {matches} 条结果" if matches > 0 else "无匹配结果"
+                return (localize(f"Found {matches} results", f"找到 {matches} 条结果")
+                        if matches > 0 else localize("No matches", "无匹配结果"))
             case "web_search":
-                return f"搜索完成 ({r_len} 字符)"
+                return localize(f"Search complete ({r_len} characters)", f"搜索完成 ({r_len} 字符)")
             case "execute_code" | "run_code" | "run_command":
                 lines = r.count("\n") + 1
                 preview = r[:80].replace("\n", " ")
-                return f"执行完成: {preview}{'...' if r_len > 80 else ''}"
+                preview += "..." if r_len > 80 else ""
+                return localize(f"Execution complete: {preview}", f"执行完成: {preview}")
             case "write_file" | "edit_file":
                 return (
-                    "写入成功"
+                    localize("Write succeeded", "写入成功")
                     if "成功" in r or "ok" in r.lower() or r_len < 100
-                    else f"完成 ({r_len} 字符)"
+                    else localize(f"Complete ({r_len} characters)", f"完成 ({r_len} 字符)")
                 )
             case "browser_screenshot":
-                return "截图已获取"
+                return localize("Screenshot captured", "截图已获取")
             case "desktop_screenshot":
-                return "桌面截图已保存"
+                return localize("Desktop screenshot saved", "桌面截图已保存")
             case "deliver_artifacts":
                 try:
                     import json as _json
 
                     _d = _json.loads(r)
                     _n = len(_d.get("receipts", []))
-                    return f"已交付 {_n} 个文件" if _n else ""
+                    return localize(f"Delivered {_n} files", f"已交付 {_n} 个文件") if _n else ""
                 except Exception:
                     return ""
             case "switch_persona":
-                return "切换完成"
+                return localize("Switch complete", "切换完成")
             case _:
                 if r_len < 100:
                     return r[:100]
-                return f"完成 ({r_len} 字符)"
+                return localize(f"Complete ({r_len} characters)", f"完成 ({r_len} 字符)")
 
     # ==================== ReAct 推理链保存 ====================
 

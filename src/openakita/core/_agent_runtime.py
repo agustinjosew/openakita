@@ -57,6 +57,12 @@ from openakita.agent.skill_manager import SkillManager
 from openakita.agent.user_profile import get_profile_manager
 
 from ..config import settings
+from ..localization import (
+    bind_session_locale,
+    localize,
+    reset_session_locale,
+    session_language,
+)
 
 # 记忆系统
 from ..memory import MemoryManager
@@ -3102,7 +3108,6 @@ class Agent:
                     sub_records = get_records_for_agent(active_profile_id)
                 else:
                     sub_records = getattr(session_ctx, "sub_agent_records", None) or []
-                session_config = getattr(session, "config", None)
                 session_context = {
                     "session_id": session.id,
                     "working_directory": str(
@@ -3120,9 +3125,7 @@ class Agent:
                     "effective_model": session.get_metadata("effective_model", {}),
                     "has_sub_agents": bool(sub_records),
                     "sub_agent_count": len(sub_records),
-                    "language": getattr(session_config, "language", "zh")
-                    if session_config
-                    else "zh",
+                    "language": session_language(session),
                 }
                 # PR-A2：把活跃的授权意图传给 prompt builder，让它注入到 system prompt
                 try:
@@ -5914,7 +5917,11 @@ class Agent:
         if message_lower in self.STOP_COMMANDS or message.strip() in self.STOP_COMMANDS:
             self.cancel_current_task(f"用户发送停止指令: {message}", session_id=session_id)
             logger.info(f"[StopTask] User requested to stop (session={session_id}): {message}")
-            return "✅ 好的，已停止当前任务。有什么其他需要帮助的吗？"
+            return localize(
+                "✅ Task stopped. Is there anything else I can help with?",
+                "✅ 好的，已停止当前任务。有什么其他需要帮助的吗？",
+                locale=session_language(session),
+            )
 
         # 解析 conversation_id（提前，以便清理时使用正确的 key）
         self._current_session_id = session_id
@@ -5948,6 +5955,7 @@ class Agent:
         # session_role（mode→role）+ replay/trusted_path 快照（engine 只读，
         # 消费仍由 _consume_risk_authorization 在 agent.py 完成）。
         _policy_ctx_token = None
+        _locale_token = bind_session_locale(session)
         try:
             from .policy_v2 import get_current_context as _pv2_get_ctx
             from .policy_v2 import set_current_context as _pv2_set_ctx
@@ -5987,7 +5995,7 @@ class Agent:
                 logger.info(
                     f"[Session:{session_id}] Cancelled before prepare, returning immediately"
                 )
-                return "✅ 好的，已停止当前任务。"
+                return localize("✅ Task stopped.", "✅ 好的，已停止当前任务。")
 
             # === 共享准备 ===
             try:
@@ -6010,7 +6018,7 @@ class Agent:
                     f"[Session:{session_id}] Cancelled during prepare compression, "
                     "returning stop acknowledgement"
                 )
-                return "✅ 好的，已停止当前任务。"
+                return localize("✅ Task stopped.", "✅ 好的，已停止当前任务。")
 
             # 准备阶段后检查（含 pending cancel）
             _conv_cancel_id = conversation_id or session_id
@@ -6022,7 +6030,7 @@ class Agent:
                 logger.info(
                     f"[Session:{session_id}] Cancelled during prepare, returning immediately"
                 )
-                return "✅ 好的，已停止当前任务。"
+                return localize("✅ Task stopped.", "✅ 好的，已停止当前任务。")
 
             # === 从 session metadata 读取 thinking 偏好（IM 通道使用） ===
             _thinking_mode = thinking_mode
@@ -6154,6 +6162,7 @@ class Agent:
 
             return response_text
         finally:
+            reset_session_locale(_locale_token)
             await self._finish_agent_run_lifecycle_once(
                 session_id=session_id,
                 conversation_id=locals().get("conversation_id"),
@@ -6255,7 +6264,11 @@ class Agent:
             yield _todo_cancelled_event
             yield {
                 "type": "text_delta",
-                "content": "✅ 好的，已停止当前任务。有什么其他需要帮助的吗？",
+                "content": localize(
+                    "✅ Task stopped. Is there anything else I can help with?",
+                    "✅ 好的，已停止当前任务。有什么其他需要帮助的吗？",
+                    locale=session_language(session),
+                ),
             }
             yield {"type": "done"}
             return
@@ -6290,6 +6303,7 @@ class Agent:
         # C7: 安装 PolicyContext ContextVar（streaming 路径，与 sync 路径
         # 同源；详见 chat_with_session 同名块注释）
         _policy_ctx_token = None
+        _locale_token = bind_session_locale(session)
         try:
             from .policy_v2 import get_current_context as _pv2_get_ctx
             from .policy_v2 import set_current_context as _pv2_set_ctx
@@ -6327,7 +6341,7 @@ class Agent:
                 logger.info(
                     f"[Session:{session_id}] Cancelled before prepare, returning immediately"
                 )
-                yield {"type": "text_delta", "content": "✅ 好的，已停止当前任务。"}
+                yield {"type": "text_delta", "content": localize("✅ Task stopped.", "✅ 好的，已停止当前任务。")}
                 yield {"type": "done"}
                 return
 
@@ -6397,7 +6411,7 @@ class Agent:
                     f"[Session:{session_id}] Cancelled during prepare compression, "
                     "returning stop acknowledgement"
                 )
-                yield {"type": "text_delta", "content": "✅ 好的，已停止当前任务。"}
+                yield {"type": "text_delta", "content": localize("✅ Task stopped.", "✅ 好的，已停止当前任务。")}
                 yield {"type": "done"}
                 return
             finally:
@@ -6423,7 +6437,7 @@ class Agent:
                 logger.info(
                     f"[Session:{session_id}] Cancelled during prepare, returning immediately"
                 )
-                yield {"type": "text_delta", "content": "✅ 好的，已停止当前任务。"}
+                yield {"type": "text_delta", "content": localize("✅ Task stopped.", "✅ 好的，已停止当前任务。")}
                 yield {"type": "done"}
                 return
 
@@ -6686,6 +6700,7 @@ class Agent:
             yield {"type": "error", "message": str(e)[:500]}
             yield {"type": "done"}
         finally:
+            reset_session_locale(_locale_token)
             await self._finish_agent_run_lifecycle_once(
                 session_id=session_id,
                 conversation_id=locals().get("conversation_id"),

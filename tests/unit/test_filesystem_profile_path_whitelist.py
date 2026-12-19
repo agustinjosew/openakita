@@ -23,6 +23,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from openakita.localization import use_locale
 from openakita.tools.handlers.filesystem import FilesystemHandler
 
 
@@ -145,7 +146,10 @@ class TestGuardPathBoundary:
         result = handler._guard_path_boundary(far_away, op="read")
         assert result is None, f"trust profile should allow any path, got: {result!r}"
 
-    def test_protect_profile_blocks_outside_path(self, tmp_path, monkeypatch):
+    @pytest.mark.parametrize(
+        ("locale", "message"), [("en", "Path whitelist denied"), ("zh", "路径名单拒绝")]
+    )
+    def test_protect_profile_blocks_outside_path(self, tmp_path, monkeypatch, locale, message):
         """E2E regression: protect profile must still block out-of-whitelist paths."""
         ws_dir = tmp_path / "ws"
         ws_dir.mkdir()
@@ -155,9 +159,12 @@ class TestGuardPathBoundary:
         handler = _make_handler(tmp_path)
         # Path outside ws_dir AND outside settings.data_dir.
         outside = str(tmp_path / "outside" / "secret.txt")
-        result = handler._guard_path_boundary(outside, op="read")
+        with use_locale(locale):
+            result = handler._guard_path_boundary(outside, op="read")
         assert result is not None, (
             "protect profile must reject paths outside the workspace whitelist; "
             f"got None (allowed) for {outside!r}"
         )
-        assert "路径名单拒绝" in result
+        assert message in result
+        assert "outside_allowed_roots" in result
+        assert "sha256:" in result

@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useMemo, useRef, type ChangeEvent } from "react";
 import { useTranslation } from "react-i18next";
+import { resolveAgentCategoryLabel } from "../i18n/agentCategories";
 import { IconBot, IconRefresh, IconPlus, IconEdit, IconTrash, IconDownload, IconUpload, IconImage } from "../icons";
 import { safeFetch } from "../providers";
 import { logger, onWsEvent, saveFileDialog, IS_TAURI } from "../platform";
@@ -680,17 +681,8 @@ export function AgentManagerView({
     }
   };
 
-  const getCategoryLabel = (catId: string): string => {
-    if (!catId) return t("agentManager.categoryAll");
-    const found = categories.find((c) => c.id === catId);
-    if (found) return found.label;
-    const i18nMap: Record<string, string> = {
-      general: "categoryGeneral", content: "categoryContent",
-      enterprise: "categoryEnterprise", education: "categoryEducation",
-      productivity: "categoryProductivity", devops: "categoryDevops",
-    };
-    return i18nMap[catId] ? t(`agentManager.${i18nMap[catId]}`) : catId;
-  };
+  const getCategoryLabel = (catId: string): string =>
+    resolveAgentCategoryLabel(catId, categories, (key) => t(key));
 
   const langKey = i18n.language?.startsWith("zh") ? "zh" : "en";
   const getI18nName = (agent: AgentProfile) => agent.name_i18n?.[langKey] || agent.name;
@@ -858,7 +850,7 @@ export function AgentManagerView({
               display: "inline-flex", alignItems: "center", gap: 4,
             }}
           >
-            {cat.label}
+            {getCategoryLabel(cat.id)}
             <Badge variant="secondary" className={cn("ml-1 px-1.5 py-0 text-[11px] min-w-[1.25rem] justify-center rounded-full", activeCategory === cat.id ? "bg-white/25 text-primary-foreground" : "bg-foreground/10 text-foreground/60")}>{categoryProfileCounts.get(cat.id) || 0}</Badge>
             {!cat.builtin && (
               <span
@@ -1271,7 +1263,7 @@ export function AgentManagerView({
                 <SelectContent>
                   <SelectItem value="_none_">—</SelectItem>
                   {categories.map((cat) => (
-                    <SelectItem key={cat.id} value={cat.id}>{cat.label}</SelectItem>
+                    <SelectItem key={cat.id} value={cat.id}>{getCategoryLabel(cat.id)}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>

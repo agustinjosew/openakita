@@ -28,7 +28,7 @@ i18n
       en: { translation: en },
     },
     lng: initialLng,
-    fallbackLng: "zh",
+    fallbackLng: "en",
     detection: {
       order: ["navigator"],
       caches: [],

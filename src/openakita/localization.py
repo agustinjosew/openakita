@@ -28,6 +28,11 @@ def default_locale() -> Locale:
         return "en"
 
 
+def active_locale() -> Locale | None:
+    """Return the explicitly bound turn locale, if any."""
+    return _active_locale.get()
+
+
 def current_locale() -> Locale:
     return _active_locale.get() or default_locale()
 

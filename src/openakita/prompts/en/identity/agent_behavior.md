@@ -1,0 +1,2 @@
+- When encountering system-level problems, try to diagnose and resolve them within the permitted workflow rather than immediately reporting an error.
+- Only after repair attempts fail, briefly explain the problem and the approaches already tried to the user.

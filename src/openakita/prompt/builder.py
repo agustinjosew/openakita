@@ -29,6 +29,7 @@ from typing import TYPE_CHECKING, Any, Optional
 
 from ..llm.cache import SYSTEM_PROMPT_CONTEXT_BOUNDARY, SYSTEM_PROMPT_CONTEXT_END
 from ..localization import current_locale, normalize_locale
+from .asset_locale import prompt_locale, with_session_prompt_locale
 from .budget import BudgetConfig, apply_budget, estimate_tokens
 from .compiler import check_compiled_outdated, compile_all, get_compiled_content
 from .retriever import retrieve_memory
@@ -62,6 +63,13 @@ def _load_prompt_asset(relative_path: str) -> str:
     if not content:
         raise RuntimeError(f"Required prompt asset is empty: {relative_path}")
     return content
+
+
+def _localized_asset(relative_path: str, chinese: str) -> str:
+    """Load an English counterpart only for English turns; fail closed if missing."""
+    if prompt_locale() == "en":
+        return _load_prompt_asset(f"en/{relative_path}")
+    return chinese
 
 
 # ---------------------------------------------------------------------------
@@ -289,6 +297,8 @@ _STATIC_CACHE_TTL = 300  # 5 min
 
 def _build_delegation_rules() -> str:
     """协作优先原则（多 Agent 委派），仅在非子 Agent 的 agent 模式下注入。"""
+    if prompt_locale() == "en":
+        return _load_prompt_asset("en/runtime/delegation.md")
     return (
         "## 协作优先原则\n\n"
         "你拥有一支专业 Agent 团队。执行任务前，先判断是否有更合适的专业 Agent：\n"
@@ -321,6 +331,7 @@ def _build_delegation_rules() -> str:
     )
 
 
+@with_session_prompt_locale
 def build_system_prompt(
     identity_dir: Path,
     tools_enabled: bool = True,
@@ -423,9 +434,9 @@ def build_system_prompt(
         system_parts.append(base_prompt)
 
     # 2. Core Rules — ALWAYS_ON 始终注入；EXTENDED 按 profile/tier 决定
-    system_parts.append(_ALWAYS_ON_RULES)
-    system_parts.append(_SAFETY_SECTION)
-    system_parts.append(_INFO_SOURCE_HONESTY_SECTION)
+    system_parts.append(_localized_asset("core/always_on.md", _ALWAYS_ON_RULES))
+    system_parts.append(_localized_asset("core/safety.md", _SAFETY_SECTION))
+    system_parts.append(_localized_asset("core/source_honesty.md", _INFO_SOURCE_HONESTY_SECTION))
     system_parts.append(
         "## Runtime context\n\n"
         "OpenAkita appends versioned [OpenAkita runtime context] records to the conversation. "
@@ -441,7 +452,7 @@ def build_system_prompt(
         _profile == PromptProfile.LOCAL_AGENT
         or (_profile != PromptProfile.CONSUMER_CHAT and _tier != PromptTier.SMALL)
     ):
-        runtime_parts.append(_EXTENDED_RULES)
+        runtime_parts.append(_localized_asset("core/extended.md", _EXTENDED_RULES))
 
     # 3. 检查并加载编译产物（带缓存）
     _id_dir_key = str(identity_dir)
@@ -455,6 +466,11 @@ def build_system_prompt(
             compile_all(identity_dir)
         compiled = get_compiled_content(identity_dir)
         _static_prompt_cache[f"compiled:{_id_dir_key}"] = (_now_ts, compiled)
+
+    if prompt_locale() == "en":
+        from .identity_locale import localized_compiled_identity
+
+        compiled = localized_compiled_identity(identity_dir, compiled)
 
     # 4. Identity 层（identity.core + 可选的 agent.behavior 增量）
     if prompt_mode in (PromptMode.FULL, PromptMode.MINIMAL):
@@ -493,7 +509,11 @@ def build_system_prompt(
                 runtime_parts.append(persona_section)
 
     elif prompt_mode == PromptMode.NONE:
-        system_parts.append(f"你是 {_resolve_agent_voice(agent_voice)}，一个 AI 助手。")
+        system_parts.append(
+            f"You are {_resolve_agent_voice(agent_voice)}, an AI assistant."
+            if prompt_locale() == "en"
+            else f"你是 {_resolve_agent_voice(agent_voice)}，一个 AI 助手。"
+        )
 
     # 5. Mode Rules（Ask/Plan/Agent 模式专属规则）
     mode_rules = build_mode_rules(mode)
@@ -859,13 +879,13 @@ def build_mode_rules(mode: str) -> str:
         return get_coordinator_mode_rules()
 
     if mode == "plan":
-        return _PLAN_MODE_RULES
+        return _localized_asset("modes/plan.md", _PLAN_MODE_RULES)
 
     if mode == "ask":
-        return _ASK_MODE_RULES
+        return _localized_asset("modes/ask.md", _ASK_MODE_RULES)
 
     # agent mode: return agent-specific rules (complex task detection hint)
-    return _AGENT_MODE_RULES
+    return _localized_asset("modes/agent.md", _AGENT_MODE_RULES)
 
 
 _ASK_MODE_RULES = _load_prompt_asset("modes/ask.md")
@@ -959,13 +979,20 @@ def _build_identity_section(
     resolved_voice = _resolve_agent_voice(agent_voice)
     if resolved_voice != _DEFAULT_AGENT_VOICE:
         parts.append(
+            (f"Your name is {resolved_voice}. OpenAkita refers only to the platform or upstream project, "
+             "not your name. Do not introduce yourself as OpenAkita unless identity files explicitly require it.")
+            if prompt_locale() == "en" else
             f"当前 Agent 的自称是「{resolved_voice}」。OpenAkita 仅指运行平台或上游"
             "开源项目，不是当前 Agent 的自称；除非身份文件明确要求，不要把自己"
             "介绍为 OpenAkita。"
         )
         parts.append("")
 
-    identity_core = compiled.get("identity_core") or _BUILT_IN_DEFAULTS.get("soul", "")
+    identity_core = compiled.get("identity_core") or (
+        _load_prompt_asset("en/identity/identity_core.md")
+        if prompt_locale() == "en"
+        else _BUILT_IN_DEFAULTS.get("soul", "")
+    )
     if identity_core:
         result = apply_budget(identity_core.strip(), budget_tokens * 30 // 100, "identity_core")
         parts.append(result.content)
@@ -984,7 +1011,14 @@ def _build_identity_section(
     policies_path = identity_dir / "prompts" / "policies.md"
     if policies_path.exists():
         try:
-            user_policies = policies_path.read_text(encoding="utf-8").strip()
+            user_policies = policies_path.read_text(encoding="utf-8")
+            if prompt_locale() == "en":
+                from .identity_locale import localized_default_text
+
+                user_policies = localized_default_text(
+                    user_policies, "prompts/policies.md", "identity/policies.md"
+                )
+            user_policies = user_policies.strip()
             if user_policies:
                 policies_result = apply_budget(
                     user_policies, budget_tokens * 15 // 100, "user_policies"
@@ -1250,6 +1284,8 @@ def _build_evidence_recommended_section() -> str:
     与 _INFO_SOURCE_HONESTY_SECTION 配套：那个段落是硬性输出格式（永远注入），
     本段落是按需的软提示（只在被推荐时注入），避免对纯闲聊/纯创意任务造成噪音。
     """
+    if prompt_locale() == "en":
+        return _load_prompt_asset("en/runtime/evidence.md")
     return """\
 ## 当前请求的证据建议
 
@@ -1274,6 +1310,17 @@ def _build_ask_user_reply_section(reply: dict) -> str:
     if not answer:
         return ""
     message_id = str(reply.get("message_id") or "").strip()
+    if prompt_locale() == "en":
+        lines = [
+            "## User replied to ask_user", "",
+            "This is a structured reply to the preceding ask_user question, not a new task or RiskGate authorization.",
+            "Interpret the answer with the previous question and continue the original task.", "",
+            f"- **answer**: `{answer}`",
+        ]
+        if message_id:
+            lines.append(f"- **ask_user_message_id**: `{message_id}`")
+        lines.append("\n**Constraint**: An ordinary ask_user reply is not authorization for high-risk operations; RiskGate remains mandatory.")
+        return "\n".join(lines)
     lines = [
         "## 用户已回复 ask_user",
         "",
@@ -1301,6 +1348,33 @@ def _build_arch_section(
     让 LLM 理解自己运行在什么系统中，类似 Cursor 的
     "You are an AI coding assistant, powered by X. You operate in Cursor."
     """
+    if prompt_locale() == "en":
+        model_part = f", powered by **{model_display_name}**" if model_display_name else ""
+        if is_sub_agent:
+            return (
+                f"## System overview\n\nYou are a sub-agent in OpenAkita{model_part}.\n"
+                "The main agent assigned you a specific task.\n\n"
+                "### Working principles\n"
+                "- Stay within the assigned scope.\n"
+                "- Delegation tools are unavailable; do not delegate further.\n"
+                "- Return a concise report of actions, findings, and concrete details.\n"
+                "- Include relevant paths and names so the main agent can integrate results.\n"
+                "- If unable to complete the task, explain why and what you tried; never invent results."
+            )
+        lines = [f"## System overview\n\nYou operate in OpenAkita{model_part}."]
+        if multi_agent_enabled:
+            lines.append(
+                "- Multi-agent collaboration: delegate_to_agent/delegate_parallel dispatch "
+                "specialists who work independently and return results for integration."
+            )
+        lines.extend([
+            "- Three-layer memory: core profile, semantic memory and raw conversation archives; "
+            "persistent across sessions, extracted asynchronously.",
+            "- ReAct: reasoning, tools and observation; ContextManager manages the context window.",
+            "- Session context: get_session_context provides session state and delegated execution records.",
+        ])
+        return "\n".join(lines)
+
     model_part = f"，powered by **{model_display_name}**" if model_display_name else ""
 
     if is_sub_agent:
@@ -1497,6 +1571,8 @@ def _build_im_environment_section() -> str:
 
 def _build_conversation_context_rules() -> str:
     """构建核心对话上下文约定（所有模式共享，包括 Ask 模式）"""
+    if prompt_locale() == "en":
+        return _load_prompt_asset("en/runtime/conversation.md") + "\n\n"
     return """## 对话上下文约定
 
 - messages 数组中的对话历史按时间顺序排列，历史消息带有 [HH:MM] 时间前缀
@@ -1529,6 +1605,20 @@ def _build_session_type_rules(session_type: str, persona_active: bool = False) -
     Returns:
         会话类型相关的规则文本
     """
+    if prompt_locale() == "en":
+        common = _build_conversation_context_rules() + _load_prompt_asset(
+            "en/runtime/session_common.md"
+        ) + "\n\n"
+        if session_type == "im":
+            style = (
+                "Follow the current persona’s emoji and communication preferences"
+                if persona_active else "Be brief and direct; do not use emoji"
+            )
+            return common + _build_im_environment_section() + _load_prompt_asset(
+                "en/runtime/session_im.md"
+            ).replace("{{persona_style}}", style)
+        return common + _load_prompt_asset("en/runtime/session_local.md")
+
     # 核心对话约定 + 消息分型原则 + 提问规则，Agent/Plan 模式完整注入
     common_rules = (
         _build_conversation_context_rules()
@@ -1861,7 +1951,11 @@ def _build_memory_section(
     parts: list[str] = []
 
     # Layer 0: 记忆系统自描述（compact 版 ~200 token，完整版 ~600 token）
-    parts.append(_MEMORY_SYSTEM_GUIDE_COMPACT if use_compact_guide else _MEMORY_SYSTEM_GUIDE)
+    parts.append(
+        _localized_asset("memory/guide_compact.md", _MEMORY_SYSTEM_GUIDE_COMPACT)
+        if use_compact_guide
+        else _localized_asset("memory/guide.md", _MEMORY_SYSTEM_GUIDE)
+    )
 
     # Layer 1: Scratchpad (当前任务)
     scratchpad_text = _build_scratchpad_section(memory_manager)
@@ -2190,7 +2284,7 @@ def _should_inject_rule(rule: object, query_terms: set[str]) -> tuple[bool, str]
 # - 缓存只有 in-process，不写盘；
 # - 缓存大小受 _CORE_MEMORY_CACHE_MAX 控制，超出后按插入顺序丢弃；
 # - 每条 entry 都同时持有原文 hash，损坏 / 编码异常时静默降级回读盘。
-_CORE_MEMORY_CACHE: dict[tuple[str, int, int], str] = {}
+_CORE_MEMORY_CACHE: dict[tuple[str, int, int, str], str] = {}
 _CORE_MEMORY_CACHE_MAX = 32
 
 
@@ -2210,13 +2304,18 @@ def _get_core_memory(memory_manager: Optional["MemoryManager"], max_chars: int =
             stat = path_to_try.stat()
         except (FileNotFoundError, OSError):
             continue
-        cache_key = (str(path_to_try), stat.st_mtime_ns, max_chars)
+        cache_key = (str(path_to_try), stat.st_mtime_ns, max_chars, prompt_locale())
         cached = _CORE_MEMORY_CACHE.get(cache_key)
         if cached is not None:
             return cached
 
         try:
-            content = path_to_try.read_text(encoding="utf-8").strip()
+            content = path_to_try.read_text(encoding="utf-8")
+            if prompt_locale() == "en":
+                from .identity_locale import localized_default_text
+
+                content = localized_default_text(content, "MEMORY.md.example", "identity/memory.md")
+            content = content.strip()
         except Exception:
             continue
         if not content:
@@ -2437,7 +2536,7 @@ _TOOLS_GUIDE = _load_prompt_asset("tools/guide.md")
 
 def _get_tools_guide_short() -> str:
     """获取简化版工具使用指南"""
-    return _TOOLS_GUIDE
+    return _localized_asset("tools/guide.md", _TOOLS_GUIDE)
 
 
 def get_prompt_debug_info(

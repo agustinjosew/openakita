@@ -208,7 +208,16 @@ class MergedPersona:
 
 def _parse_preset_field(content: str, section_name: str) -> str:
     """从 Markdown 预设文件中提取指定 section 的内容"""
-    pattern = rf"## {re.escape(section_name)}\s*\n(.*?)(?=\n## |\Z)"
+    aliases = {
+        "性格特征": "Personality",
+        "沟通风格": "Communication Style",
+        "提示词片段": "Prompt Snippet",
+        "表情包配置": "Sticker Configuration",
+    }
+    labels = "|".join(
+        re.escape(label) for label in (section_name, aliases.get(section_name, section_name))
+    )
+    pattern = rf"## (?:{labels})\s*\n(.*?)(?=\n## |\Z)"
     match = re.search(pattern, content, re.DOTALL)
     return match.group(1).strip() if match else ""
 
@@ -226,7 +235,14 @@ def _parse_dimension_from_style(style_text: str, dimension: str) -> str | None:
     label = dim_map.get(dimension, "")
     if not label:
         return None
-    pattern = rf"-\s*{re.escape(label)}:\s*(\w+)"
+    english_labels = {
+        "formality": "Formality",
+        "humor": "Humor",
+        "reply_length": "Reply length",
+        "emotional_distance": "Emotional distance",
+        "emoji_usage": "Emoji usage",
+    }
+    pattern = rf"-\s*(?:{re.escape(label)}|{re.escape(english_labels[dimension])}):\s*(\w+)"
     match = re.search(pattern, style_text)
     if match:
         # 提取括号前的英文值
@@ -283,6 +299,16 @@ class PersonaManager:
 
         content = preset_file.read_text(encoding="utf-8")
         self._preset_cache[preset_name] = content
+        from ..prompt.asset_locale import prompt_locale
+        from ..prompt.identity_locale import localized_default_text
+
+        if prompt_locale() == "en" and preset_file.stem in {
+            "default", "business", "tech_expert", "butler", "family",
+            "girlfriend", "boyfriend", "jarvis",
+        }:
+            content = localized_default_text(
+                content, f"personas/{preset_file.name}", f"personas/{preset_file.name}"
+            )
 
         persona = MergedPersona(preset_name=preset_name)
         persona.personality = _parse_preset_field(content, "性格特征")
@@ -299,7 +325,7 @@ class PersonaManager:
 
         # 解析表情包频率
         sticker_text = persona.sticker_config
-        freq_match = re.search(r"使用频率:\s*(\w+)", sticker_text)
+        freq_match = re.search(r"(?:使用频率|Usage frequency):\s*(\w+)", sticker_text)
         if freq_match:
             persona.sticker_preference = freq_match.group(1).strip()
 
@@ -433,15 +459,18 @@ class PersonaManager:
     def _apply_context_adaptations(self, persona: MergedPersona) -> str:
         """根据上下文生成自适应说明"""
         ctx = self.get_current_context()
+        from ..prompt.asset_locale import prompt_locale
+
+        english = prompt_locale() == "en"
         adaptations = []
 
         if ctx["time_period"] == "night":
-            adaptations.append("当前是深夜时段，语气应更温柔安静，回复简洁")
+            adaptations.append("It is late at night; use a gentler, quieter tone and concise replies." if english else "当前是深夜时段，语气应更温柔安静，回复简洁")
         elif ctx["time_period"] == "morning":
-            adaptations.append("当前是早晨，语气可以活泼一些")
+            adaptations.append("It is morning; a livelier tone is appropriate." if english else "当前是早晨，语气可以活泼一些")
 
         if ctx["is_weekend"]:
-            adaptations.append("今天是周末，可以更轻松随意")
+            adaptations.append("It is the weekend; a more relaxed tone is appropriate." if english else "今天是周末，可以更轻松随意")
 
         return "\n".join(f"- {a}" for a in adaptations) if adaptations else ""
 
@@ -498,24 +527,27 @@ class PersonaManager:
     def get_persona_prompt_section(self) -> str:
         """生成用于注入 system prompt 的人格描述段"""
         merged = self.get_merged_persona()
+        from ..prompt.asset_locale import prompt_locale
+
+        english = prompt_locale() == "en"
 
         parts = []
-        parts.append(f"## 当前人格: {merged.preset_name}")
+        parts.append(f"## {'Current persona' if english else '当前人格'}: {merged.preset_name}")
 
         if merged.prompt_snippet:
-            parts.append(f"\n### 角色设定\n{merged.prompt_snippet}")
+            parts.append(f"\n### {'Persona instructions' if english else '角色设定'}\n{merged.prompt_snippet}")
 
         if merged.communication_style:
-            parts.append(f"\n### 沟通风格\n{merged.communication_style}")
+            parts.append(f"\n### {'Communication style' if english else '沟通风格'}\n{merged.communication_style}")
 
         if merged.user_customizations:
-            parts.append(f"\n### 用户偏好叠加\n{merged.user_customizations}")
+            parts.append(f"\n### {'User preferences' if english else '用户偏好叠加'}\n{merged.user_customizations}")
 
         if merged.context_adaptations:
-            parts.append(f"\n### 当前上下文适配\n{merged.context_adaptations}")
+            parts.append(f"\n### {'Context adaptations' if english else '当前上下文适配'}\n{merged.context_adaptations}")
 
         if merged.sticker_config:
-            parts.append(f"\n### 表情包配置\n{merged.sticker_config}")
+            parts.append(f"\n### {'Sticker configuration' if english else '表情包配置'}\n{merged.sticker_config}")
 
         return "\n".join(parts)
 

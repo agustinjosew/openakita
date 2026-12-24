@@ -15,6 +15,7 @@
 # 详见 docs/policy_v2_research.md §4.21
 """
 
+from openakita.localization import runtime_english
 import logging
 from typing import TYPE_CHECKING, Any
 
@@ -65,7 +66,7 @@ class SystemHandler:
             logger.warning(
                 f"[SystemHandler] ask_user reached handler (should be intercepted): {question[:80]}"
             )
-            return question or "（等待用户回复）"
+            return question or ('(Waiting for user response)' if runtime_english() else "（等待用户回复）")
         elif tool_name == "enable_thinking":
             return self._enable_thinking(params)
         elif tool_name == "get_session_logs":
@@ -90,10 +91,10 @@ class SystemHandler:
 
         if enabled:
             logger.info(f"Thinking mode enabled by LLM: {reason}")
-            return f"✅ 已启用深度思考模式。原因: {reason}\n后续回复将使用更强的推理能力。"
+            return (f'✅ Deep thinking enabled. Reason: {reason}\nSubsequent replies will use stronger reasoning.' if runtime_english() else f"✅ 已启用深度思考模式。原因: {reason}\n后续回复将使用更强的推理能力。")
         else:
             logger.info(f"Thinking mode disabled by LLM: {reason}")
-            return f"✅ 已关闭深度思考模式。原因: {reason}\n将使用快速响应模式。"
+            return (f'✅ Deep thinking disabled. Reason: {reason}\nFast response mode will be used.' if runtime_english() else f"✅ 已关闭深度思考模式。原因: {reason}\n将使用快速响应模式。")
 
     def _get_session_logs(self, params: dict) -> str:
         """获取会话日志"""
@@ -114,9 +115,9 @@ class SystemHandler:
             ]
 
         if not logs:
-            return "没有会话日志"
+            return ('No session logs' if runtime_english() else "没有会话日志")
 
-        output = f"最近 {len(logs)} 条会话日志（不包含完整 LLM 调试 trace）:\n\n"
+        output = (f'Latest {len(logs)} session log entries (excluding full LLM debug traces):\n\n' if runtime_english() else f"最近 {len(logs)} 条会话日志（不包含完整 LLM 调试 trace）:\n\n")
         for log in logs:
             output += f"[{log['level']}] {log['module']}: {log['message']}\n"
 
@@ -134,22 +135,22 @@ class SystemHandler:
         reason = params.get("reason", "")
 
         if pt < 0:
-            return "❌ progress_timeout_seconds 不能为负数（0=禁用）"
+            return ('❌ progress_timeout_seconds cannot be negative (0 = disabled)' if runtime_english() else "❌ progress_timeout_seconds 不能为负数（0=禁用）")
         if 0 < pt < 60:
-            return "❌ progress_timeout_seconds 非 0 时最小为 60 秒；设为 0 表示禁用"
+            return ('❌ Nonzero progress_timeout_seconds must be at least 60; 0 disables it.' if runtime_english() else "❌ progress_timeout_seconds 非 0 时最小为 60 秒；设为 0 表示禁用")
         if ht < 0:
-            return "❌ hard_timeout_seconds 不能为负数"
+            return ('❌ hard_timeout_seconds cannot be negative' if runtime_english() else "❌ hard_timeout_seconds 不能为负数")
 
         monitor = getattr(self.agent, "_current_task_monitor", None)
         if not monitor:
-            return "⚠️ 当前没有正在执行的任务，无法调整超时策略"
+            return ('⚠️ No task is currently running; timeout settings cannot be adjusted.' if runtime_english() else "⚠️ 当前没有正在执行的任务，无法调整超时策略")
 
         monitor.timeout_seconds = pt
         monitor.hard_timeout_seconds = ht
         logger.info(f"[TaskTimeout] Updated by LLM: progress={pt}s hard={ht}s reason={reason}")
-        progress_desc = "禁用" if pt == 0 else f"{pt}s"
-        hard_desc = "禁用" if ht == 0 else f"{ht}s"
-        return f"✅ 已更新当前任务超时策略：无进展超时={progress_desc}，硬超时={hard_desc}。原因：{reason}"
+        progress_desc = ('disabled' if runtime_english() else "禁用") if pt == 0 else f"{pt}s"
+        hard_desc = ('disabled' if runtime_english() else "禁用") if ht == 0 else f"{ht}s"
+        return (f'✅ Current task timeout policy updated: progress timeout={progress_desc}, hard timeout={hard_desc}. Reason: {reason}' if runtime_english() else f"✅ 已更新当前任务超时策略：无进展超时={progress_desc}，硬超时={hard_desc}。原因：{reason}")
 
     def _get_workspace_map(self) -> str:
         """返回工作区目录结构和关键路径说明"""
@@ -170,30 +171,30 @@ class SystemHandler:
             logs_rel = settings.log_dir_path
 
         lines = [
-            "## 工作区路径地图",
+            ('## Workspace path map' if runtime_english() else "## 工作区路径地图"),
             "",
-            f"- **配置工作区**: {root}",
-            f"- **当前工作目录**: {working_directory}",
-            f"- **用户数据目录**: {settings.openakita_home}",
-            f"- **Identity**: {identity_rel}/ — 身份文档 (SOUL.md, AGENT.md, USER.md, MEMORY.md)",
-            "- **Skills**: 技能系统是多源的，可能来自 builtin、用户工作区或项目目录。",
-            "- **Skills Rule**: 不要根据 workspace map 猜测 skill 文件路径；请使用 list_skills / get_skill_info 查看真实来源与路径。",
-            "- **Data**: data/ — 运行数据根目录",
-            "  - sessions/ — 会话持久化",
-            "  - memory/ — 记忆存储",
-            "  - plans/ — 计划文件",
-            "  - media/ — IM 媒体文件",
-            "  - temp/ — 临时文件（可安全读写）",
-            "  - llm_debug/ — LLM 调试日志",
-            "  - scheduler/ — 定时任务",
-            "  - screenshots/ — 桌面/浏览器截图",
-            "  - generated_images/ — AI 生成的图片",
-            "  - tool_overflow/ — 工具大输出溢出文件",
-            "  - llm_endpoints.json — LLM 端点配置",
-            "  - agent.db — SQLite 数据库（记忆/会话）",
+            (f'- **Configured workspace**: {root}' if runtime_english() else f"- **配置工作区**: {root}"),
+            (f'- **Current working directory**: {working_directory}' if runtime_english() else f"- **当前工作目录**: {working_directory}"),
+            (f'- **User data directory**: {settings.openakita_home}' if runtime_english() else f"- **用户数据目录**: {settings.openakita_home}"),
+            (f'- **Identity**: {identity_rel}/ — identity documents (SOUL.md, AGENT.md, USER.md, MEMORY.md)' if runtime_english() else f"- **Identity**: {identity_rel}/ — 身份文档 (SOUL.md, AGENT.md, USER.md, MEMORY.md)"),
+            ('- **Skills**: Skills can originate from builtin, user workspace, or project directories.' if runtime_english() else "- **Skills**: 技能系统是多源的，可能来自 builtin、用户工作区或项目目录。"),
+            ('- **Skills Rule**: Do not guess skill paths from the workspace map; use list_skills / get_skill_info to find the actual source and path.' if runtime_english() else "- **Skills Rule**: 不要根据 workspace map 猜测 skill 文件路径；请使用 list_skills / get_skill_info 查看真实来源与路径。"),
+            ('- **Data**: data/ — runtime data root' if runtime_english() else "- **Data**: data/ — 运行数据根目录"),
+            ('  - sessions/ — persisted sessions' if runtime_english() else "  - sessions/ — 会话持久化"),
+            ('  - memory/ — memory storage' if runtime_english() else "  - memory/ — 记忆存储"),
+            ('  - plans/ — plan files' if runtime_english() else "  - plans/ — 计划文件"),
+            ('  - media/ — IM media files' if runtime_english() else "  - media/ — IM 媒体文件"),
+            ('  - temp/ — temporary files (safe to read/write)' if runtime_english() else "  - temp/ — 临时文件（可安全读写）"),
+            ('  - llm_debug/ — LLM debug logs' if runtime_english() else "  - llm_debug/ — LLM 调试日志"),
+            ('  - scheduler/ — scheduled tasks' if runtime_english() else "  - scheduler/ — 定时任务"),
+            ('  - screenshots/ — desktop/browser screenshots' if runtime_english() else "  - screenshots/ — 桌面/浏览器截图"),
+            ('  - generated_images/ — AI-generated images' if runtime_english() else "  - generated_images/ — AI 生成的图片"),
+            ('  - tool_overflow/ — large tool output files' if runtime_english() else "  - tool_overflow/ — 工具大输出溢出文件"),
+            ('  - llm_endpoints.json — LLM endpoint configuration' if runtime_english() else "  - llm_endpoints.json — LLM 端点配置"),
+            ('  - agent.db — SQLite database (memory/sessions)' if runtime_english() else "  - agent.db — SQLite 数据库（记忆/会话）"),
             f"- **Logs**: {logs_rel}/",
-            f"  - {settings.log_file_prefix}.log — 主日志（滚动，最新）",
-            "  - error.log — 错误日志（按天滚动）",
+            (f'  - {settings.log_file_prefix}.log — main log (rotating, latest)' if runtime_english() else f"  - {settings.log_file_prefix}.log — 主日志（滚动，最新）"),
+            ('  - error.log — error log ( daily rotation)' if runtime_english() else "  - error.log — 错误日志（按天滚动）"),
         ]
 
         skill_roots = [
@@ -210,6 +211,10 @@ class SystemHandler:
     _GENERATE_IMAGE_FAIL_HINT = (
         "\n[行为指引] 图片生成接口暂时不可用，请直接将上述失败原因告知用户。"
         "不要尝试用 run_shell、pip install 或任何其他方式替代生成图片。"
+    )
+    _GENERATE_IMAGE_FAIL_HINT_EN = (
+        "\n[Guidance] The image-generation API is unavailable. Report the failure above "
+        "to the user. Do not attempt to substitute run_shell, pip install or other methods."
     )
 
     async def _generate_image(self, params: dict) -> str:
@@ -229,11 +234,11 @@ class SystemHandler:
         )
         from ...llm.types import EndpointConfig
 
-        _hint = self._GENERATE_IMAGE_FAIL_HINT
+        _hint = (self._GENERATE_IMAGE_FAIL_HINT_EN if runtime_english() else self._GENERATE_IMAGE_FAIL_HINT)
 
         prompt = (params.get("prompt") or "").strip()
         if not prompt:
-            return "❌ prompt 不能为空"
+            return ('❌ prompt cannot be empty' if runtime_english() else "❌ prompt 不能为空")
 
         requested_endpoint = (params.get("endpoint") or "").strip()
         model = (params.get("model") or "").strip()
@@ -265,7 +270,7 @@ class SystemHandler:
                     )
                 ]
             else:
-                return f"❌ 未配置图片生成端点，请在配置中心添加生图端点{_hint}"
+                return (f'❌ No image-generation endpoint configured. Add one in the setup center{_hint}' if runtime_english() else f"❌ 未配置图片生成端点，请在配置中心添加生图端点{_hint}")
 
         try:
             candidates = select_image_endpoints(endpoints, requested_endpoint)
@@ -366,15 +371,15 @@ class SystemHandler:
                         "saved_to": str(out_path),
                         "request_id": result.request_id,
                         "elapsed_ms": elapsed_ms,
-                        "hint": "如需把图片真正交付给用户，请继续调用 deliver_artifacts(artifacts=[{type:'image', path:saved_to}])。仅调用一次，不要只在文字里说图片已发送。",
+                        "hint": ("To deliver the image to the user, call deliver_artifacts(artifacts=[{type:'image', path:saved_to}]) once. Do not merely claim the image was sent." if runtime_english() else "如需把图片真正交付给用户，请继续调用 deliver_artifacts(artifacts=[{type:'image', path:saved_to}])。仅调用一次，不要只在文字里说图片已发送。"),
                     },
                     ensure_ascii=False,
                     indent=2,
                 )
 
         if failures:
-            return "❌ 所有图片生成端点均失败:\n" + "\n".join(f"- {x}" for x in failures) + _hint
-        return f"❌ 没有可用的图片生成端点{_hint}"
+            return ('❌ All image-generation endpoints failed:\n' if runtime_english() else "❌ 所有图片生成端点均失败:\n") + "\n".join(f"- {x}" for x in failures) + _hint
+        return (f'❌ No available image-generation endpoint{_hint}' if runtime_english() else f"❌ 没有可用的图片生成端点{_hint}")
 
 
 def create_handler(agent: "Agent"):

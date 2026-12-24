@@ -11,6 +11,7 @@
 - 通用截断守卫 (大结果自动截断 + 溢出文件)
 """
 
+from openakita.localization import runtime_english
 import asyncio
 import json
 import logging
@@ -304,11 +305,11 @@ class ToolExecutor:
                 candidates.append((score, t))
         candidates.sort(key=lambda x: -x[0])
         top = [name for _, name in candidates[:5]]
-        msg = f"❌ 未知工具: {tool_name}。"
+        msg = (f'❌ Unknown tool: {tool_name}.' if runtime_english() else f"❌ 未知工具: {tool_name}。")
         if top:
-            msg += f" 你是否想使用: {', '.join(top)}？"
+            msg += (f" Did you mean: {', '.join(top)}?" if runtime_english() else f" 你是否想使用: {', '.join(top)}？")
         else:
-            msg += " 请检查工具名称是否正确。"
+            msg += (' Check the tool name.' if runtime_english() else " 请检查工具名称是否正确。")
         return msg
 
     def _is_concurrency_safe(self, tool_name: str, tool_input: dict) -> bool:
@@ -426,7 +427,7 @@ class ToolExecutor:
                     await tool_task
                 except (asyncio.CancelledError, Exception):
                     pass
-                skip_reason = getattr(state, "skip_reason", "") or "用户请求跳过"
+                skip_reason = getattr(state, "skip_reason", "") or ('User requested skip' if runtime_english() else "用户请求跳过")
                 if state and hasattr(state, "clear_skip"):
                     state.clear_skip()
                 logger.info(f"[ToolExecutor] Tool '{tool_name}' skipped: {skip_reason}")
@@ -434,10 +435,10 @@ class ToolExecutor:
 
             reason = ""
             if cancel_future and cancel_future in done:
-                reason = "用户请求取消任务"
+                reason = ('User requested cancellation' if runtime_english() else "用户请求取消任务")
                 logger.warning(f"[ToolExecutor] Tool '{tool_name}' cancelled by user")
             else:
-                reason = f"工具执行超时 ({hard_timeout}s)"
+                reason = (f'Tool execution timed out ({hard_timeout}s)' if runtime_english() else f"工具执行超时 ({hard_timeout}s)")
                 logger.error(f"[ToolExecutor] Tool '{tool_name}' timed out after {hard_timeout}s")
 
             tool_task.cancel()
@@ -448,7 +449,7 @@ class ToolExecutor:
 
             # cancel/timeout 不携带 ConfigHint：cancel 是 user-initiated（不是配置问题），
             # timeout 是任务/handler 性能问题（与 user-correctable config 无关）
-            return f"⚠️ 工具执行被中断: {reason}。工具 '{tool_name}' 已停止。", None
+            return (f"⚠️ Tool execution interrupted: {reason}. Tool '{tool_name}' stopped." if runtime_english() else f"⚠️ 工具执行被中断: {reason}。工具 '{tool_name}' 已停止。"), None
 
         finally:
             for t in [tool_task, timeout_task]:
@@ -781,8 +782,8 @@ class ToolExecutor:
                 tool_name,
             )
             return (
-                "❌ 拒绝执行：该工具提交需要 RiskGate 授权，但本次执行没有可验证的授权。"
-                "请重新发起操作并通过 RiskGate 确认。"
+                ('❌ Execution denied: this tool commit requires RiskGate authorization, but no verifiable authorization was provided. Start the operation again and confirm through RiskGate.' if runtime_english() else "❌ 拒绝执行：该工具提交需要 RiskGate 授权，但本次执行没有可验证的授权。"
+                "请重新发起操作并通过 RiskGate 确认。")
             )
         if execution_context.authorize_tool_commit(consume=True):
             return None
@@ -791,8 +792,8 @@ class ToolExecutor:
             tool_name,
         )
         return (
-            "❌ 拒绝执行：RiskGate 授权范围不覆盖本次工具提交，或该授权已经被使用。"
-            "请重新发起操作并通过 RiskGate 确认。"
+            ('❌ Execution denied: RiskGate authorization does not cover this tool commit or has already been consumed. Start the operation again and confirm through RiskGate.' if runtime_english() else "❌ 拒绝执行：RiskGate 授权范围不覆盖本次工具提交，或该授权已经被使用。"
+            "请重新发起操作并通过 RiskGate 确认。")
         )
 
     async def _execute_tool_impl(
@@ -1260,7 +1261,7 @@ class ToolExecutor:
                     {
                         "type": "tool_result",
                         "tool_use_id": tool_use_id,
-                        "content": f"⚠️ 策略拒绝: {perm_decision.reason}",
+                        "content": (f'⚠️ Policy denied: {perm_decision.reason}' if runtime_english() else f"⚠️ 策略拒绝: {perm_decision.reason}"),
                         "is_error": True,
                     },
                     None,
@@ -1331,7 +1332,7 @@ class ToolExecutor:
                         {
                             "type": "tool_result",
                             "tool_use_id": tool_use_id,
-                            "content": "⚠️ 该工具调用的确认已在等待中，请勿重复触发。",
+                            "content": ('⚠️ Confirmation for this tool call is already pending. Do not trigger it again.' if runtime_english() else "⚠️ 该工具调用的确认已在等待中，请勿重复触发。"),
                             "is_error": True,
                         },
                         None,
@@ -1348,7 +1349,7 @@ class ToolExecutor:
                 risk = perm_decision.metadata.get("risk_level", "")
                 sandbox_hint = ""
                 if perm_decision.metadata.get("needs_sandbox"):
-                    sandbox_hint = "\n注意: 此命令将在沙箱中执行以保护系统安全。"
+                    sandbox_hint = ('\nNote: This command will run in a sandbox to protect the system.' if runtime_english() else "\n注意: 此命令将在沙箱中执行以保护系统安全。")
 
                 # 注意：``_security_confirm`` 键在 tool_result 中无任何下游消费
                 # （详见 docs/policy_v2_research.md §2.1 描述的 "lying bug"）。
@@ -1366,10 +1367,10 @@ class ToolExecutor:
                         "type": "tool_result",
                         "tool_use_id": tool_use_id,
                         "content": (
-                            f"⚠️ 需要用户确认: {perm_decision.reason}"
+                            (f'⚠️ User confirmation required: {perm_decision.reason}{sandbox_hint}\nA confirmation request has been sent. Wait for the user to decide in the interface before continuing. Do not ask again using ask_user.' if runtime_english() else f"⚠️ 需要用户确认: {perm_decision.reason}"
                             f"{sandbox_hint}\n"
                             "已向用户发送确认请求，请等待用户通过界面做出决定后再继续。"
-                            "不要使用 ask_user 工具重复询问。"
+                            "不要使用 ask_user 工具重复询问。")
                         ),
                         "is_error": True,
                         "_security_confirm": {
@@ -1467,7 +1468,7 @@ class ToolExecutor:
                 result_content, hint = result
                 result_content, result_metadata = split_tool_result_payload(result_content)
                 if result_content is None:
-                    result_content = "操作已完成"
+                    result_content = ('Operation completed' if runtime_english() else "操作已完成")
                 result_str = str(result_content)
 
                 # execute_tool 内部捕获所有异常并返回字符串，不会抛到这里。
@@ -1478,7 +1479,7 @@ class ToolExecutor:
                 if isinstance(tool_input, dict) and PARSE_ERROR_KEY in tool_input:
                     success = False
 
-                if isinstance(result_str, str) and result_str.startswith("⚠️ 工具执行被中断:"):
+                if isinstance(result_str, str) and result_str.startswith(("⚠️ 工具执行被中断:", "⚠️ Tool execution interrupted:")):
                     success = False
                 if isinstance(result_str, str) and result_str.lstrip().startswith("❌"):
                     success = False
@@ -1493,7 +1494,7 @@ class ToolExecutor:
 
                 # 终端输出工具返回结果（便于调试与观察）
                 _preview = (
-                    result_str if len(result_str) <= 800 else result_str[:800] + "\n... (已截断)"
+                    result_str if len(result_str) <= 800 else result_str[:800] + ('\n... (truncated)' if runtime_english() else "\n... (已截断)")
                 )
                 try:
                     logger.info(f"[Tool] {tool_name} → {_preview}")
@@ -1761,7 +1762,7 @@ class ToolExecutor:
             logger.error(f"[Permission] Unexpected error in check_permission: {e}")
             decision = PermissionDecision(
                 behavior="deny",
-                reason="权限检查异常，已阻止操作。",
+                reason=('Permission check failed; operation blocked.' if runtime_english() else "权限检查异常，已阻止操作。"),
                 reason_detail=str(e),
             )
 
@@ -2016,7 +2017,7 @@ class ToolExecutor:
             return {
                 "type": "tool_result",
                 "tool_use_id": tool_use_id,
-                "content": (f"⚠️ 无人值守审批写入失败，工具调用已拒绝以保护安全。详情: {exc}"),
+                "content": ((f'⚠️ Failed to persist unattended approval; tool call denied for safety. Details: {exc}' if runtime_english() else f"⚠️ 无人值守审批写入失败，工具调用已拒绝以保护安全。详情: {exc}")),
                 "is_error": True,
             }
 
@@ -2032,10 +2033,10 @@ class ToolExecutor:
             "type": "tool_result",
             "tool_use_id": tool_use_id,
             "content": (
-                f"⏸️ 工具调用 '{tool_name}' 需要 owner 批准 (策略={unattended_strategy})。"
+                (f"⏸️ Tool call '{tool_name}' requires owner approval (strategy={unattended_strategy}).\nPending approval {entry.id} was created; this task is paused awaiting a human decision.\nDo not retry this tool or route around the restriction. Wait for the owner to decide via the IM card / PendingApprovalsView." if runtime_english() else f"⏸️ 工具调用 '{tool_name}' 需要 owner 批准 (策略={unattended_strategy})。"
                 f"\n已创建待审批记录 {entry.id}，本任务暂停等待人工决定。"
                 "\n不要继续尝试此工具或绕路重试，等待 owner 通过 IM 卡片 / "
-                "PendingApprovalsView 做决策。"
+                "PendingApprovalsView 做决策。")
             ),
             "is_error": True,
             "_deferred_approval_id": entry.id,
@@ -2053,8 +2054,8 @@ class ToolExecutor:
             return None
         if decision.behavior == "confirm":
             return (
-                f"⚠️ 需要用户确认: {decision.reason}\n"
+                (f'⚠️ User confirmation required: {decision.reason}\nA confirmation request has been sent. Wait for the user to decide in the interface before continuing. Do not ask again using ask_user.' if runtime_english() else f"⚠️ 需要用户确认: {decision.reason}\n"
                 "已向用户发送确认请求，请等待用户通过界面做出决定后再继续。"
-                "不要使用 ask_user 工具重复询问。"
+                "不要使用 ask_user 工具重复询问。")
             )
         return decision.reason

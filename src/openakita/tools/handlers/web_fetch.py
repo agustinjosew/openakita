@@ -12,6 +12,7 @@ Web Fetch 处理器
 # 详见 docs/policy_v2_research.md §4.21
 """
 
+from openakita.localization import runtime_english
 import logging
 import re
 from dataclasses import dataclass
@@ -35,11 +36,11 @@ _BINARY_CONTENT_MARKERS = ("image/", "audio/", "video/", "application/pdf")
 def _unsafe_url_hint(reason: str) -> str:
     if "198.18.0.0/15" in reason or "proxy/TUN/DNS interception" in reason:
         return (
-            f"{reason}。该域名被本机 DNS/代理/TUN 解析到了保留测试网段，"
+            (f'{reason}. Local DNS/proxy/TUN resolved this domain to a reserved test network; web_fetch blocks direct access for SSRF protection. Check proxy, TUN, DNS routing or security software. If manual access is necessary, use the browser tool.' if runtime_english() else f"{reason}。该域名被本机 DNS/代理/TUN 解析到了保留测试网段，"
             "web_fetch 出于 SSRF 防护不会直接访问。请检查代理、TUN 模式、DNS 分流或安全软件；"
-            "如确认需要人工打开页面，可改用浏览器工具。"
+            "如确认需要人工打开页面，可改用浏览器工具。")
         )
-    return f"{reason}。请使用浏览器工具访问本地/内网服务。"
+    return (f'{reason}. Use the browser tool to access local or intranet services.' if runtime_english() else f"{reason}。请使用浏览器工具访问本地/内网服务。")
 
 
 @dataclass(slots=True)
@@ -116,16 +117,16 @@ def _build_fetch_result_text(meta: WebFetchMeta, markdown: str) -> str:
 
 def _build_fetch_error_text(meta: WebFetchMeta) -> str:
     redirects = " -> ".join(meta.redirect_chain) if meta.redirect_chain else "none"
-    hint = meta.hint or "请稍后重试，或改用浏览器工具查看。"
+    hint = meta.hint or ('Try again later or inspect using the browser tool.' if runtime_english() else "请稍后重试，或改用浏览器工具查看。")
     return (
-        f"{_source_marker(meta)}\n"
+        (f"{_source_marker(meta)}\n❌ web_fetch failed ({meta.error_code or 'network_error'}).\nRequested URL: {meta.requested_url}\nFinal URL: {meta.final_url}\nRedirects: {redirects}\nContent-Type: {meta.content_type or 'unknown'}\nStatus: {meta.status_code or 'unknown'}\nHint: {hint}" if runtime_english() else f"{_source_marker(meta)}\n"
         f"❌ web_fetch 失败（{meta.error_code or 'network_error'}）。\n"
         f"Requested URL: {meta.requested_url}\n"
         f"Final URL: {meta.final_url}\n"
         f"Redirects: {redirects}\n"
         f"Content-Type: {meta.content_type or 'unknown'}\n"
         f"Status: {meta.status_code or 'unknown'}\n"
-        f"Hint: {hint}"
+        f"Hint: {hint}")
     )
 
 
@@ -165,7 +166,7 @@ async def _fetch_with_redirects(
         location = response.headers.get("location")
         if not location:
             meta.error_code = "redirect_missing_location"
-            meta.hint = "目标站点返回了跳转状态，但没有提供 Location 头。"
+            meta.hint = ('The target returned a redirect but did not supply a Location header.' if runtime_english() else "目标站点返回了跳转状态，但没有提供 Location 头。")
             return None, meta
 
         current_url = urljoin(current_url, location)
@@ -179,7 +180,7 @@ async def _fetch_with_redirects(
             redirect_chain=chain,
             fetched_at=_utc_now_iso(),
             error_code="too_many_redirects",
-            hint=f"跳转次数超过 {max_redirects} 次，可能是重定向循环。",
+            hint=(f'More than {max_redirects} redirects; possible redirect loop.' if runtime_english() else f"跳转次数超过 {max_redirects} 次，可能是重定向循环。"),
         ),
     )
 
@@ -207,7 +208,7 @@ class WebFetchHandler:
                 redirect_chain=[],
                 fetched_at=_utc_now_iso(),
                 error_code="invalid_url",
-                hint="请提供完整 URL，例如 https://example.com/page。",
+                hint=('Supply a full URL, e.g. https://example.com/page.' if runtime_english() else "请提供完整 URL，例如 https://example.com/page。"),
             )
             return _build_fetch_error_text(meta)
 
@@ -219,7 +220,7 @@ class WebFetchHandler:
                 redirect_chain=[url],
                 fetched_at=_utc_now_iso(),
                 error_code="invalid_url",
-                hint="URL 需要包含协议和域名，例如 https://example.com/page。",
+                hint=('The URL must contain a scheme and hostname, e.g. https://example.com/page.' if runtime_english() else "URL 需要包含协议和域名，例如 https://example.com/page。"),
             )
             return _build_fetch_error_text(meta)
 
@@ -254,8 +255,8 @@ class WebFetchHandler:
                     fetched_at=_utc_now_iso(),
                     error_code="domain_blocked",
                     hint=(
-                        f"用户在本会话已屏蔽 {host}。"
-                        "如需重新读取，请到「状态 → 链接读取诊断」解除屏蔽。"
+                        (f'The user blocked {host} in this session. To read it again, unblock it under Status → Link Read Diagnostics.' if runtime_english() else f"用户在本会话已屏蔽 {host}。"
+                        "如需重新读取，请到「状态 → 链接读取诊断」解除屏蔽。")
                     ),
                 )
                 return _build_fetch_error_text(meta)
@@ -263,7 +264,7 @@ class WebFetchHandler:
         try:
             import httpx
         except ImportError:
-            return "web_fetch 需要 httpx 库。请在设置中心修复 OpenAkita 运行环境，而不是安装到宿主 Python。"
+            return ('web_fetch requires httpx. Repair the OpenAkita runtime in the setup center, rather than installing into host Python.' if runtime_english() else "web_fetch 需要 httpx 库。请在设置中心修复 OpenAkita 运行环境，而不是安装到宿主 Python。")
 
         from ...llm.providers.proxy_utils import get_httpx_client_kwargs
 
@@ -293,7 +294,7 @@ class WebFetchHandler:
                 bytes=len(e.response.content or b""),
                 fetched_at=_utc_now_iso(),
                 error_code="http_error",
-                hint=f"目标服务器返回 HTTP {e.response.status_code}，可能需要登录、权限或稍后重试。",
+                hint=(f'The target returned HTTP {e.response.status_code}; authentication, permission or a later retry may be required.' if runtime_english() else f"目标服务器返回 HTTP {e.response.status_code}，可能需要登录、权限或稍后重试。"),
             )
             return _build_fetch_error_text(meta)
         except httpx.TimeoutException:
@@ -303,7 +304,7 @@ class WebFetchHandler:
                 redirect_chain=[url],
                 fetched_at=_utc_now_iso(),
                 error_code="timeout",
-                hint="请求超过 30 秒没有完成。请稍后重试，或改用浏览器工具查看动态页面。",
+                hint=('The request did not finish within 30 seconds. Retry later or use the browser to inspect a dynamic page.' if runtime_english() else "请求超过 30 秒没有完成。请稍后重试，或改用浏览器工具查看动态页面。"),
             )
             return _build_fetch_error_text(meta)
         except Exception as e:
@@ -313,7 +314,7 @@ class WebFetchHandler:
                 redirect_chain=[url],
                 fetched_at=_utc_now_iso(),
                 error_code="network_error",
-                hint=f"网络请求失败：{e}",
+                hint=(f'Network request failed: {e}' if runtime_english() else f"网络请求失败：{e}"),
             )
             return _build_fetch_error_text(meta)
 
@@ -325,8 +326,8 @@ class WebFetchHandler:
         if any(t in content_type for t in _BINARY_CONTENT_MARKERS):
             meta.error_code = "binary_content"
             meta.hint = (
-                f"这个链接是 {content_type}，不是网页文本，所以无法用 web_fetch 直接读取。"
-                "如果是 PDF 或图片，可以下载后让助手分析；或者改用浏览器工具打开。"
+                (f'This link is {content_type}, not page text; web_fetch cannot read it directly. Download a PDF or image for analysis, or use the browser tool.' if runtime_english() else f"这个链接是 {content_type}，不是网页文本，所以无法用 web_fetch 直接读取。"
+                "如果是 PDF 或图片，可以下载后让助手分析；或者改用浏览器工具打开。")
             )
             return _build_fetch_error_text(meta)
 
@@ -336,15 +337,15 @@ class WebFetchHandler:
 
         if len(markdown) > max_length:
             markdown = markdown[:max_length] + (
-                f"\n\n[CONTENT_TRUNCATED] 内容已截断至 {max_length} 字符。"
-                "如需完整内容，增大 max_length 参数或使用浏览器工具。"
+                (f'\n\n[CONTENT_TRUNCATED] Content truncated to {max_length} characters. Increase max_length or use the browser to obtain the complete content.' if runtime_english() else f"\n\n[CONTENT_TRUNCATED] 内容已截断至 {max_length} 字符。"
+                "如需完整内容，增大 max_length 参数或使用浏览器工具。")
             )
 
         if not markdown.strip():
             meta.error_code = "empty_content"
             meta.hint = (
-                "这个页面没有可直接读取的正文（多半是 JS 动态渲染的页面）。"
-                "如果需要看到完整内容，可以让助手用浏览器工具打开它。"
+                ('This page has no directly readable body (possibly rendered dynamically by JavaScript). Use the browser tool for the complete content if needed.' if runtime_english() else "这个页面没有可直接读取的正文（多半是 JS 动态渲染的页面）。"
+                "如果需要看到完整内容，可以让助手用浏览器工具打开它。")
             )
             return _build_fetch_error_text(meta)
 

@@ -21,6 +21,7 @@ Desktop Handler - 桌面自动化工具处理器
 # 详见 docs/policy_v2_research.md §4.21
 """
 
+from openakita.localization import runtime_english
 import logging
 import sys
 from typing import Any
@@ -98,19 +99,19 @@ class DesktopHandler:
 
             hint = import_or_hint("pyautogui")
             if hint:
-                return f"桌面工具不可用: {hint}"
-            return "桌面工具仅在 Windows 上可用"
+                return (f'Desktop tools unavailable: {hint}' if runtime_english() else f"桌面工具不可用: {hint}")
+            return ('Desktop tools are available only on Windows' if runtime_english() else "桌面工具仅在 Windows 上可用")
 
         handler = self.desktop_handler
         if handler is None:
-            return "桌面工具处理器未初始化"
+            return ('Desktop tool handler not initialized' if runtime_english() else "桌面工具处理器未初始化")
 
         try:
             result = await handler.handle(tool_name, params)
             return self._format_result(tool_name, result)
         except Exception as e:
             logger.error(f"Desktop tool error: {e}", exc_info=True)
-            return f"桌面工具错误: {str(e)}"
+            return (f'Desktop tool error: {str(e)}' if runtime_english() else f"桌面工具错误: {str(e)}")
 
     def _format_result(self, tool_name: str, result: Any) -> str:
         """格式化工具执行结果"""
@@ -118,37 +119,37 @@ class DesktopHandler:
             if result.get("success"):
                 # 截图结果
                 if result.get("file_path"):
-                    output = f"截图已保存: {result.get('file_path')} ({result.get('width')}x{result.get('height')})"
+                    output = (f"Screenshot saved: {result.get('file_path')} ({result.get('width')}x{result.get('height')})" if runtime_english() else f"截图已保存: {result.get('file_path')} ({result.get('width')}x{result.get('height')})")
                     if result.get("analysis"):
-                        output += f"\n\n分析结果:\n{result['analysis'].get('answer', '')}"
+                        output += (f"\n\nAnalysis result:\n{result['analysis'].get('answer', '')}" if runtime_english() else f"\n\n分析结果:\n{result['analysis'].get('answer', '')}")
                     return output
 
                 # 元素查找结果
                 if result.get("found") is not None:
                     if result.get("found"):
                         elem = result.get("element", {})
-                        return f"找到元素: {elem.get('name', 'unknown')} @ {elem.get('center', 'unknown')}"
+                        return (f"Element found: {elem.get('name', 'unknown')} @ {elem.get('center', 'unknown')}" if runtime_english() else f"找到元素: {elem.get('name', 'unknown')} @ {elem.get('center', 'unknown')}")
                     else:
-                        return f"未找到元素: {result.get('message', '')}"
+                        return (f"Element not found: {result.get('message', '')}" if runtime_english() else f"未找到元素: {result.get('message', '')}")
 
                 # 窗口列表
                 if result.get("windows"):
                     windows = result["windows"]
-                    output = f"找到 {len(windows)} 个窗口:\n"
+                    output = (f'Found {len(windows)} windows:\n' if runtime_english() else f"找到 {len(windows)} 个窗口:\n")
                     for i, w in enumerate(windows[:10], 1):
                         output += f"  {i}. {w.get('title', 'unknown')}\n"
                     if len(windows) > 10:
-                        output += f"  ... 还有 {len(windows) - 10} 个\n"
+                        output += (f'  ... {len(windows) - 10} more\n' if runtime_english() else f"  ... 还有 {len(windows) - 10} 个\n")
                     return output
 
                 # 元素树
                 if result.get("tree"):
-                    return f"元素树:\n```\n{result.get('text', '')}\n```"
+                    return (f"Element tree:\n```\n{result.get('text', '')}\n```" if runtime_english() else f"元素树:\n```\n{result.get('text', '')}\n```")
 
                 # 通用成功
-                return f"{result.get('message', '操作成功')}"
+                return str(result.get("message", "Operation succeeded" if runtime_english() else "操作成功"))
             else:
-                return f"错误: {result.get('error', '操作失败')}"
+                return (f"Error: {result.get('error', 'Operation failed')}" if runtime_english() else f"错误: {result.get('error', '操作失败')}")
         else:
             return str(result)
 

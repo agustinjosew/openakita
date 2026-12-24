@@ -21,6 +21,7 @@
 # 详见 docs/policy_v2_research.md §4.21
 """
 
+from openakita.localization import runtime_english
 import logging
 import re
 import weakref
@@ -130,7 +131,7 @@ class FilesystemHandler:
             agent: Agent 实例，用于访问 shell_tool 和 file_tool
         """
         self.agent = agent
-        self._read_file_cache: dict[tuple[str, int, int], str] = {}
+        self._read_file_cache: dict[tuple[str, int, int, bool], str] = {}
 
     @staticmethod
     def _terminal_namespace() -> str:
@@ -357,15 +358,27 @@ class FilesystemHandler:
     SHELL_MAX_LINES = 200
 
     _EXIT_CODE_SEMANTICS: dict[str, dict[int, str]] = {
-        "grep": {1: "无匹配结果（非错误）"},
-        "egrep": {1: "无匹配结果（非错误）"},
-        "fgrep": {1: "无匹配结果（非错误）"},
-        "rg": {1: "无匹配结果（非错误）"},
-        "diff": {1: "文件存在差异（非错误）"},
-        "test": {1: "条件不成立（非错误）"},
-        "find": {1: "部分路径无法访问（非错误）"},
-        "cmp": {1: "文件不同（非错误）"},
-        "where": {1: "未找到命令（非错误）"},
+        "grep": {1: '无匹配结果（非错误）'},
+        "egrep": {1: '无匹配结果（非错误）'},
+        "fgrep": {1: '无匹配结果（非错误）'},
+        "rg": {1: '无匹配结果（非错误）'},
+        "diff": {1: '文件存在差异（非错误）'},
+        "test": {1: '条件不成立（非错误）'},
+        "find": {1: '部分路径无法访问（非错误）'},
+        "cmp": {1: '文件不同（非错误）'},
+        "where": {1: '未找到命令（非错误）'},
+    }
+
+    _EXIT_CODE_SEMANTICS_EN: dict[str, dict[int, str]] = {
+        "grep": {1: 'No matches (not an error)'},
+        "egrep": {1: 'No matches (not an error)'},
+        "fgrep": {1: 'No matches (not an error)'},
+        "rg": {1: 'No matches (not an error)'},
+        "diff": {1: 'Files differ (not an error)'},
+        "test": {1: 'Condition is false (not an error)'},
+        "find": {1: 'Some paths are inaccessible (not an error)'},
+        "cmp": {1: 'Files differ (not an error)'},
+        "where": {1: 'Command not found (not an error)'},
     }
 
     @classmethod
@@ -388,16 +401,16 @@ class FilesystemHandler:
                     break
 
         lines = [
-            "❌ run_shell 缺少必要参数 'command'。",
+            ("❌ run_shell requires 'command'." if runtime_english() else "❌ run_shell 缺少必要参数 'command'。"),
             'Usage: run_shell(command="ls -la", working_directory=None, timeout=60)',
             f"You passed keys: {keys}",
         ]
         if wrong_alias is not None:
             lines.append(
-                f"检测到你传了 '{wrong_alias}'，请改名为 'command' 后重试，参数值原样保留即可。"
+                (f"You supplied '{wrong_alias}'; rename it to 'command' and retry with the original value." if runtime_english() else f"检测到你传了 '{wrong_alias}'，请改名为 'command' 后重试，参数值原样保留即可。")
             )
         else:
-            lines.append("常见误传字段：script / cmd / shell / bash / code → 都应使用 'command'。")
+            lines.append(("Common aliases: script / cmd / shell / bash / code; use 'command' instead." if runtime_english() else "常见误传字段：script / cmd / shell / bash / code → 都应使用 'command'。"))
         return "\n".join(lines)
 
     @classmethod
@@ -416,7 +429,8 @@ class FilesystemHandler:
         if not tokens:
             return None
         cmd_name = Path(tokens[0]).stem
-        meanings = cls._EXIT_CODE_SEMANTICS.get(cmd_name, {})
+        semantics = cls._EXIT_CODE_SEMANTICS_EN if runtime_english() else cls._EXIT_CODE_SEMANTICS
+        meanings = semantics.get(cmd_name, {})
         return meanings.get(exit_code)
 
     # 常见的 LLM 误传字段名 -> 都应改写为 'command'
@@ -435,8 +449,8 @@ class FilesystemHandler:
                 try:
                     if re.search(pat, command, flags=re.IGNORECASE):
                         msg = (
-                            "❌ 自检自动修复护栏：禁止执行可能涉及系统/Windows 层面的命令。"
-                            f"\n命令: {command}"
+                            (f'❌ Automatic repair guard: system-level or Windows-level commands are prohibited.\nCommand: {command}' if runtime_english() else "❌ 自检自动修复护栏：禁止执行可能涉及系统/Windows 层面的命令。"
+                            f"\n命令: {command}")
                         )
                         logger.warning(msg)
                         return msg
@@ -542,9 +556,9 @@ class FilesystemHandler:
             )
             output = result.stdout
             if result.stderr:
-                output += f"\n[警告]:\n{result.stderr}"
+                output += (f'\n[Warning]:\n{result.stderr}' if runtime_english() else f"\n[警告]:\n{result.stderr}")
 
-            full_text = f"命令执行成功 (exit code: 0):\n{output}"
+            full_text = (f'Command executed successfully (exit code: 0):\n{output}' if runtime_english() else f"命令执行成功 (exit code: 0):\n{output}")
             return self._truncate_shell_output(full_text)
         else:
             # Check for known non-error exit codes before treating as failure
@@ -557,9 +571,9 @@ class FilesystemHandler:
                 )
                 output = result.stdout or ""
                 if result.stderr:
-                    output += f"\n[信息]:\n{result.stderr}"
+                    output += (f'\n[Information]:\n{result.stderr}' if runtime_english() else f"\n[信息]:\n{result.stderr}")
                 full_text = (
-                    f"命令执行完成 (exit code: {result.returncode}, {exit_meaning}):\n{output}"
+                    (f'Command completed (exit code: {result.returncode}, {exit_meaning}):\n{output}' if runtime_english() else f"命令执行完成 (exit code: {result.returncode}, {exit_meaning}):\n{output}")
                 )
                 return self._truncate_shell_output(full_text)
 
@@ -576,27 +590,27 @@ class FilesystemHandler:
                 if len(lines) > max_lines:
                     lines = lines[-max_lines:]
                     text = "\n".join(lines)
-                    text = f"...(已截断，仅保留最后 {max_lines} 行)\n{text}"
+                    text = (f'...(truncated; last {max_lines} lines only)\n{text}' if runtime_english() else f"...(已截断，仅保留最后 {max_lines} 行)\n{text}")
                 if len(text) > max_chars:
                     text = text[-max_chars:]
-                    text = f"...(已截断，仅保留最后 {max_chars} 字符)\n{text}"
+                    text = (f'...(truncated; last {max_chars} characters only)\n{text}' if runtime_english() else f"...(已截断，仅保留最后 {max_chars} 字符)\n{text}")
                 return text
 
-            output_parts = [f"命令执行失败 (exit code: {result.returncode})"]
+            output_parts = [(f'Command failed (exit code: {result.returncode})' if runtime_english() else f"命令执行失败 (exit code: {result.returncode})")]
 
             if result.returncode == 9009:
                 cmd_lower = command.strip().lower()
                 if cmd_lower.startswith(("python", "python3")):
                     output_parts.append(
-                        "⚠️ 当前 Shell 没有找到 Python 命令（Windows 9009 = 命令未找到）。\n"
+                        ('⚠️ Python was not found in the current shell (Windows 9009 = command not found).\nTry `py -3 --version` or the full path to the installed Python. If Python is not installed, use the official website, Microsoft Store or winget.' if runtime_english() else "⚠️ 当前 Shell 没有找到 Python 命令（Windows 9009 = 命令未找到）。\n"
                         "可以先尝试 `py -3 --version`，或使用已安装 Python 的完整路径。"
-                        "如果确实未安装，再通过官网、Microsoft Store 或 winget 安装。"
+                        "如果确实未安装，再通过官网、Microsoft Store 或 winget 安装。")
                     )
                 else:
                     first_word = command.strip().split()[0] if command.strip() else command
                     output_parts.append(
-                        f"⚠️ '{first_word}' 不在系统 PATH 中（Windows 9009 = 命令未找到）。\n"
-                        "请检查该程序是否已安装，或使用完整路径。"
+                        (f"⚠️ '{first_word}' is not on PATH (Windows 9009 = command not found).\nCheck whether the program is installed or use its full path." if runtime_english() else f"⚠️ '{first_word}' 不在系统 PATH 中（Windows 9009 = 命令未找到）。\n"
+                        "请检查该程序是否已安装，或使用完整路径。")
                     )
 
             if result.stdout:
@@ -604,12 +618,12 @@ class FilesystemHandler:
             if result.stderr:
                 output_parts.append(f"[stderr-tail]:\n{_tail(result.stderr)}")
             if not result.stdout and not result.stderr and result.returncode != 9009:
-                output_parts.append("(无输出，可能命令不存在或语法错误)")
+                output_parts.append(('(No output; the command may not exist or may contain a syntax error)' if runtime_english() else "(无输出，可能命令不存在或语法错误)"))
 
             full_error = "\n".join(output_parts)
             truncated_result = self._truncate_shell_output(full_error)
             if not result.stdout and not result.stderr:
-                truncated_result += "\n提示: 该命令没有输出；可换用更具体的诊断命令确认原因。"
+                truncated_result += ('\nHint: The command produced no output. Try a more specific diagnostic command.' if runtime_english() else "\n提示: 该命令没有输出；可换用更具体的诊断命令确认原因。")
             return truncated_result
 
     def _truncate_shell_output(self, text: str) -> str:
@@ -624,11 +638,11 @@ class FilesystemHandler:
         overflow_path = save_overflow("run_shell", text)
         truncated = "\n".join(lines[: self.SHELL_MAX_LINES])
         truncated += (
-            f"\n\n[OUTPUT_TRUNCATED] 命令输出共 {total_lines} 行，"
+            (f'\n\n[OUTPUT_TRUNCATED] Command output has {total_lines} lines; showing the first {self.SHELL_MAX_LINES}.\nFull output saved to: {overflow_path}\nUse read_file(path="{overflow_path}", offset={self.SHELL_MAX_LINES + 1}) to read the rest.' if runtime_english() else f"\n\n[OUTPUT_TRUNCATED] 命令输出共 {total_lines} 行，"
             f"已显示前 {self.SHELL_MAX_LINES} 行。\n"
             f"完整输出已保存到: {overflow_path}\n"
             f'使用 read_file(path="{overflow_path}", offset={self.SHELL_MAX_LINES + 1}) '
-            f"查看后续内容。"
+            f"查看后续内容。")
         )
         return truncated
 
@@ -673,26 +687,26 @@ class FilesystemHandler:
             content_len = len(str(content)) if content else 0
             if content_len > 5000:
                 return (
-                    f"❌ write_file 缺少必要参数 'path'（content 长度 {content_len} 字符，"
+                    (f"❌ write_file requires 'path' (content length: {content_len} characters; JSON may have been truncated). Nothing was written.\nSplit the content: first use write_file, then append_file in chunks under 6000 characters; alternatively generate the file with a Python script using run_powershell on Windows or run_shell elsewhere." if runtime_english() else f"❌ write_file 缺少必要参数 'path'（content 长度 {content_len} 字符，"
                     "疑似因内容过长导致 JSON 参数被截断）。文件未写入。\n"
                     "请改用分段方式：\n"
                     "1. 先 write_file 写开头部分，再用 append_file 逐段追加"
                     "（每次 content < 6000 字符），直到全文写完\n"
                     "2. 或用平台命令工具执行 Python 脚本生成大文件"
-                    "（Windows 用 run_powershell，其他环境用 run_shell）"
+                    "（Windows 用 run_powershell，其他环境用 run_shell）")
                 )
-            return "❌ write_file 缺少必要参数 'path'。请提供文件路径和内容后重试。"
+            return ("❌ write_file requires 'path'. Supply a file path and content and retry." if runtime_english() else "❌ write_file 缺少必要参数 'path'。请提供文件路径和内容后重试。")
         if content is None:
-            return "❌ write_file 缺少必要参数 'content'。请提供文件内容后重试。"
+            return ("❌ write_file requires 'content'. Supply file content and retry." if runtime_english() else "❌ write_file 缺少必要参数 'content'。请提供文件内容后重试。")
         guard = self._guard_path_boundary(path, op="write")
         if guard:
             return guard
         if self._looks_like_truncated_tool_preview(content):
             return (
-                "❌ write_file 检测到内容里包含工具分页/截断预览标记，已拒绝写入，"
+                ('❌ write_file rejected content containing pagination/truncation preview markers to avoid overwriting a real file with incomplete content.\nRead missing pages using read_file offset/limit or edit only the desired fragment with edit_file. Verify completeness before writing.' if runtime_english() else "❌ write_file 检测到内容里包含工具分页/截断预览标记，已拒绝写入，"
                 "避免把不完整的预览内容覆盖到真实文件。\n"
                 "请先用 read_file 的 offset/limit 继续读取缺失页，或使用 edit_file "
-                "只修改目标片段；确认拿到完整内容后再写入。"
+                "只修改目标片段；确认拿到完整内容后再写入。")
             )
         policy = self._get_fix_policy()
         if policy:
@@ -700,8 +714,8 @@ class FilesystemHandler:
             write_roots = policy.get("write_roots") or []
             if not self._is_under_any_root(target, write_roots):
                 msg = (
-                    "❌ 自检自动修复护栏：禁止写入该路径（仅允许修复 tools/skills/mcps/channels 相关目录）。"
-                    f"\n目标: {target}"
+                    (f'❌ Automatic repair guard: writing this path is prohibited (only tools/skills/mcps/channels repair directories are allowed).\nTarget: {target}' if runtime_english() else "❌ 自检自动修复护栏：禁止写入该路径（仅允许修复 tools/skills/mcps/channels 相关目录）。"
+                    f"\n目标: {target}")
                 )
                 logger.warning(msg)
                 return msg
@@ -709,9 +723,9 @@ class FilesystemHandler:
         try:
             file_path = self.agent.file_tool._resolve_path(path)
             size = file_path.stat().st_size
-            result = f"文件已写入: {path} ({size} bytes)"
+            result = (f'File written: {path} ({size} bytes)' if runtime_english() else f"文件已写入: {path} ({size} bytes)")
         except OSError:
-            result = f"文件已写入: {path}"
+            result = (f'File written: {path}' if runtime_english() else f"文件已写入: {path}")
 
         from ...core.im_context import get_im_session
 
@@ -728,17 +742,17 @@ class FilesystemHandler:
                 _exec_mode = "agent"
             if _exec_mode == "agent":
                 result += (
-                    "\n\n💡 当前为 Desktop 模式，用户无法直接访问服务器文件。"
+                    ("\n\n💡 Desktop mode: the user cannot directly access server files. Include key content in the reply or call deliver_artifacts(artifacts=[{type: 'file', path: '" if runtime_english() else "\n\n💡 当前为 Desktop 模式，用户无法直接访问服务器文件。"
                     "请将文件的关键内容直接包含在回复中，"
-                    "或调用 deliver_artifacts(artifacts=[{type: 'file', path: '"
+                    "或调用 deliver_artifacts(artifacts=[{type: 'file', path: '")
                     + str(path)
-                    + "'}]) 使文件在前端可下载。"
+                    + ("'}]) to make the file downloadable in the frontend." if runtime_english() else "'}]) 使文件在前端可下载。")
                 )
             else:
                 result += (
-                    "\n\n💡 当前为 Desktop 模式且非 agent 执行模式，"
+                    ('\n\n💡 Desktop mode outside agent execution: include key file contents (such as an outline or checklist) in the reply. File downloads are not available in this mode.' if runtime_english() else "\n\n💡 当前为 Desktop 模式且非 agent 执行模式，"
                     "请将文件的关键内容直接包含在回复中（如方案大纲/checklist），"
-                    "供用户审阅。本模式下不提供文件下载工具。"
+                    "供用户审阅。本模式下不提供文件下载工具。")
                 )
         try:
             resolved_path = str(self.agent.file_tool._resolve_path(path))
@@ -771,17 +785,17 @@ class FilesystemHandler:
             return f"❌ {unc_err}"
         content = params.get("content")
         if not path:
-            return "❌ append_file 缺少必要参数 'path'。请提供文件路径和内容后重试。"
+            return ("❌ append_file requires 'path'. Supply a file path and content and retry." if runtime_english() else "❌ append_file 缺少必要参数 'path'。请提供文件路径和内容后重试。")
         if content is None:
-            return "❌ append_file 缺少必要参数 'content'。请提供要追加的内容后重试。"
+            return ("❌ append_file requires 'content'. Supply the content to append and retry." if runtime_english() else "❌ append_file 缺少必要参数 'content'。请提供要追加的内容后重试。")
         guard = self._guard_path_boundary(path, op="write")
         if guard:
             return guard
         if self._looks_like_truncated_tool_preview(content):
             return (
-                "❌ append_file 检测到内容里包含工具分页/截断预览标记，已拒绝追加，"
+                ('❌ append_file rejected content containing pagination/truncation preview markers to avoid writing incomplete content.\nRead the complete content using read_file offset/limit before appending.' if runtime_english() else "❌ append_file 检测到内容里包含工具分页/截断预览标记，已拒绝追加，"
                 "避免把不完整的预览内容写入真实文件。\n"
-                "请先用 read_file 的 offset/limit 取得完整内容后再追加。"
+                "请先用 read_file 的 offset/limit 取得完整内容后再追加。")
             )
         policy = self._get_fix_policy()
         if policy:
@@ -789,9 +803,9 @@ class FilesystemHandler:
             write_roots = policy.get("write_roots") or []
             if not self._is_under_any_root(target, write_roots):
                 msg = (
-                    "❌ 自检自动修复护栏：禁止写入该路径（仅允许修复 "
+                    (f'❌ Automatic repair guard: writing this path is prohibited (only tools/skills/mcps/channels repair directories are allowed).\nTarget: {target}' if runtime_english() else "❌ 自检自动修复护栏：禁止写入该路径（仅允许修复 "
                     "tools/skills/mcps/channels 相关目录）。"
-                    f"\n目标: {target}"
+                    f"\n目标: {target}")
                 )
                 logger.warning(msg)
                 return msg
@@ -799,9 +813,9 @@ class FilesystemHandler:
         try:
             file_path = self.agent.file_tool._resolve_path(path)
             size = file_path.stat().st_size
-            result = f"内容已追加: {path}（追加 {len(content)} 字符，当前文件 {size} bytes）"
+            result = (f'Content appended: {path} ({len(content)} characters appended, current file {size} bytes)' if runtime_english() else f"内容已追加: {path}（追加 {len(content)} 字符，当前文件 {size} bytes）")
         except OSError:
-            result = f"内容已追加: {path}（追加 {len(content)} 字符）"
+            result = (f'Content appended: {path} ({len(content)} characters appended)' if runtime_english() else f"内容已追加: {path}（追加 {len(content)} 字符）")
         return result
 
     # read_file 默认最大行数。运行时可通过 READ_FILE_DEFAULT_LIMIT 调整。
@@ -811,7 +825,7 @@ class FilesystemHandler:
         """读取文件（支持 offset/limit 分页）"""
         path = params.get("path", "")
         if not path:
-            return "❌ read_file 缺少必要参数 'path'。"
+            return ("❌ read_file requires 'path'." if runtime_english() else "❌ read_file 缺少必要参数 'path'。")
         if path.startswith("memory://tool-output/"):
             return await self._read_cold_output(path, params)
         unc_err = self._check_unc(path)
@@ -826,7 +840,7 @@ class FilesystemHandler:
             target = self._resolve_to_abs(path)
             read_roots = policy.get("read_roots") or []
             if not self._is_under_any_root(target, read_roots):
-                msg = f"❌ 自检自动修复护栏：禁止读取该路径。\n目标: {target}"
+                msg = (f'❌ Automatic repair guard: reading this path is prohibited.\nTarget: {target}' if runtime_english() else f"❌ 自检自动修复护栏：禁止读取该路径。\n目标: {target}")
                 logger.warning(msg)
                 return msg
 
@@ -845,17 +859,17 @@ class FilesystemHandler:
             offset = 1
             limit = int(getattr(settings, "read_file_default_limit", self.READ_FILE_DEFAULT_LIMIT))
 
-        cache_key = (str(self._resolve_to_abs(path)), offset, limit)
+        cache_key = (str(self._resolve_to_abs(path)), offset, limit, runtime_english())
         cached = self._read_file_cache.get(cache_key)
         if cached is not None:
-            return "♻️ 复用本轮 read_file 缓存结果：\n" + cached
+            return ('♻️ Reusing read_file cache for this turn:\n' if runtime_english() else "♻️ 复用本轮 read_file 缓存结果：\n") + cached
 
         lines = content.split("\n")
         total_lines = len(lines)
 
         # 如果文件在 limit 范围内且从头读取，直接返回全部
         if total_lines <= limit and offset <= 1:
-            result = f"文件内容 ({total_lines} 行):\n{content}"
+            result = (f'File contents ({total_lines} lines):\n{content}' if runtime_english() else f"文件内容 ({total_lines} 行):\n{content}")
             self._remember_read_file_cache(cache_key, result)
             return result
 
@@ -865,22 +879,22 @@ class FilesystemHandler:
 
         if start >= total_lines:
             return (
-                f"⚠️ offset={offset} 超出文件范围（文件共 {total_lines} 行）。\n"
-                f'使用 read_file(path="{path}", offset=1, limit={limit}) 从头开始读取。'
+                (f'⚠️ offset={offset} is outside the file ({total_lines} lines).\nUse read_file(path="{path}", offset=1, limit={limit}) to start reading again.' if runtime_english() else f"⚠️ offset={offset} 超出文件范围（文件共 {total_lines} 行）。\n"
+                f'使用 read_file(path="{path}", offset=1, limit={limit}) 从头开始读取。')
             )
 
         shown = "\n".join(lines[start:end])
-        result = f"文件内容 (第 {start + 1}-{end} 行，共 {total_lines} 行):\n{shown}"
+        result = (f'File contents (lines {start + 1}–{end} of {total_lines}):\n{shown}' if runtime_english() else f"文件内容 (第 {start + 1}-{end} 行，共 {total_lines} 行):\n{shown}")
 
         # 如果还有更多内容，附加分页提示
         if end < total_lines:
             remaining = total_lines - end
             result += (
-                f"\n\n[PAGE_HAS_MORE] 这是分页读取结果，原文件未截断。"
+                (f'\n\n[PAGE_HAS_MORE] This is a paginated result; the original file is intact. Total {total_lines} lines, showing {start + 1}–{end}, with {remaining} remaining.\nUse read_file(path="{path}", offset={end + 1}, limit={limit}) to continue.' if runtime_english() else f"\n\n[PAGE_HAS_MORE] 这是分页读取结果，原文件未截断。"
                 f"文件共 {total_lines} 行，当前仅显示第 {start + 1}-{end} 行，"
                 f"剩余 {remaining} 行。\n"
                 f'使用 read_file(path="{path}", offset={end + 1}, limit={limit}) '
-                f"查看后续内容。"
+                f"查看后续内容。")
             )
 
         self._remember_read_file_cache(cache_key, result)
@@ -915,7 +929,7 @@ class FilesystemHandler:
             result += f'\n[PAGE_HAS_MORE] read_file(path="{path}", offset={end + 1}, limit={limit})'
         return result
 
-    def _remember_read_file_cache(self, key: tuple[str, int, int], result: str) -> None:
+    def _remember_read_file_cache(self, key: tuple[str, int, int, bool], result: str) -> None:
         self._read_file_cache[key] = result
         if len(self._read_file_cache) > 64:
             oldest = next(iter(self._read_file_cache))
@@ -931,13 +945,13 @@ class FilesystemHandler:
         new_string = params.get("new_string")
 
         if not path:
-            return "❌ edit_file 缺少必要参数 'path'。"
+            return ("❌ edit_file requires 'path'." if runtime_english() else "❌ edit_file 缺少必要参数 'path'。")
         if old_string is None:
-            return "❌ edit_file 缺少必要参数 'old_string'。"
+            return ("❌ edit_file requires 'old_string'." if runtime_english() else "❌ edit_file 缺少必要参数 'old_string'。")
         if new_string is None:
-            return "❌ edit_file 缺少必要参数 'new_string'。"
+            return ("❌ edit_file requires 'new_string'." if runtime_english() else "❌ edit_file 缺少必要参数 'new_string'。")
         if old_string == new_string:
-            return "❌ old_string 和 new_string 相同，无需替换。"
+            return ('❌ old_string and new_string are identical; no replacement needed.' if runtime_english() else "❌ old_string 和 new_string 相同，无需替换。")
         guard = self._guard_path_boundary(path, op="edit")
         if guard:
             return guard
@@ -947,7 +961,7 @@ class FilesystemHandler:
             target = self._resolve_to_abs(path)
             write_roots = policy.get("write_roots") or []
             if not self._is_under_any_root(target, write_roots):
-                msg = f"❌ 自检自动修复护栏：禁止编辑该路径。\n目标: {target}"
+                msg = (f'❌ Automatic repair guard: editing this path is prohibited.\nTarget: {target}' if runtime_english() else f"❌ 自检自动修复护栏：禁止编辑该路径。\n目标: {target}")
                 logger.warning(msg)
                 return msg
 
@@ -968,9 +982,9 @@ class FilesystemHandler:
             except OSError:
                 size_info = ""
             if replace_all and replaced > 1:
-                result_text = f"文件已编辑: {path}（替换了 {replaced} 处匹配）{size_info}"
+                result_text = (f'File edited: {path} ({replaced} replacements){size_info}' if runtime_english() else f"文件已编辑: {path}（替换了 {replaced} 处匹配）{size_info}")
             else:
-                result_text = f"文件已编辑: {path}{size_info}"
+                result_text = (f'File edited: {path}{size_info}' if runtime_english() else f"文件已编辑: {path}{size_info}")
             return self._mutation_result(
                 result_text,
                 action="update",
@@ -980,15 +994,15 @@ class FilesystemHandler:
                 replaced_count=replaced,
             )
         except FileNotFoundError:
-            return f"❌ 文件不存在: {path}"
+            return (f'❌ File not found: {path}' if runtime_english() else f"❌ 文件不存在: {path}")
         except ValueError as e:
-            return f"❌ edit_file 失败: {e}"
+            return (f'❌ edit_file failed: {e}' if runtime_english() else f"❌ edit_file 失败: {e}")
 
     async def _list_directory(self, params: dict) -> str:
         """列出目录（支持 pattern/recursive/max_items）"""
         path = params.get("path", "")
         if not path:
-            return "❌ list_directory 缺少必要参数 'path'。"
+            return ("❌ list_directory requires 'path'." if runtime_english() else "❌ list_directory 缺少必要参数 'path'。")
         guard = self._guard_path_boundary(path, op="list")
         if guard:
             return guard
@@ -998,7 +1012,7 @@ class FilesystemHandler:
             target = self._resolve_to_abs(path)
             read_roots = policy.get("read_roots") or []
             if not self._is_under_any_root(target, read_roots):
-                msg = f"❌ 自检自动修复护栏：禁止列出该目录。\n目标: {target}"
+                msg = (f'❌ Automatic repair guard: listing this directory is prohibited.\nTarget: {target}' if runtime_english() else f"❌ 自检自动修复护栏：禁止列出该目录。\n目标: {target}")
                 logger.warning(msg)
                 return msg
 
@@ -1018,14 +1032,14 @@ class FilesystemHandler:
 
         total = len(files)
         if total <= max_items:
-            result = f"目录内容 ({total} 条):\n" + "\n".join(files)
+            result = (f'Directory contents ({total} entries):\n' if runtime_english() else f"目录内容 ({total} 条):\n") + "\n".join(files)
         else:
             shown = files[:max_items]
-            result = f"目录内容 (显示前 {max_items} 条，共 {total} 条):\n" + "\n".join(shown)
+            result = (f'Directory contents (first {max_items} of {total} entries):\n' if runtime_english() else f"目录内容 (显示前 {max_items} 条，共 {total} 条):\n") + "\n".join(shown)
             result += (
-                f"\n\n[OUTPUT_TRUNCATED] 目录共 {total} 条目，已显示前 {max_items} 条。\n"
+                (f'\n\n[OUTPUT_TRUNCATED] Directory has {total} entries; showing the first {max_items}.\nUse list_directory(path="{path}", max_items={total}) or narrow the query.' if runtime_english() else f"\n\n[OUTPUT_TRUNCATED] 目录共 {total} 条目，已显示前 {max_items} 条。\n"
                 f'如需查看更多，请使用 list_directory(path="{path}", max_items={total}) '
-                f"或缩小查询范围。"
+                f"或缩小查询范围。")
             )
 
         result = self._append_traversal_note(result)
@@ -1046,7 +1060,7 @@ class FilesystemHandler:
 
         pattern = params.get("pattern", "")
         if not pattern:
-            return "❌ grep 缺少必要参数 'pattern'。"
+            return ("❌ grep requires 'pattern'." if runtime_english() else "❌ grep 缺少必要参数 'pattern'。")
 
         path = params.get("path", ".")
         guard = self._guard_path_boundary(path, op="grep")
@@ -1094,20 +1108,20 @@ class FilesystemHandler:
             msg = str(e)
             if msg.startswith("grep refused"):
                 return (
-                    f"❌ grep 被拒绝执行: {msg}\n"
+                    (f'❌ grep denied: {msg}\nHint: narrow path to a project subdirectory (e.g. src/ or docs/); avoid runtime data directories or the entire home directory.' if runtime_english() else f"❌ grep 被拒绝执行: {msg}\n"
                     f"提示: 请缩小 path 到具体的项目子目录（如 src/、docs/），"
-                    f"避免扫描运行时数据目录或整个用户主目录。"
+                    f"避免扫描运行时数据目录或整个用户主目录。")
                 )
-            return f"❌ 正则表达式错误: {e}"
+            return (f'❌ Regular expression error: {e}' if runtime_english() else f"❌ 正则表达式错误: {e}")
         except TimeoutError:
             return (
-                f"❌ grep 超时（>{grep_timeout}s）。"
+                (f'❌ grep timed out (>{grep_timeout}s). Narrow path, restrict file types with include (e.g. include="*.py"), or use a more specific pattern. (Configurable via grep_timeout_sec.)' if runtime_english() else f"❌ grep 超时（>{grep_timeout}s）。"
                 f"建议：1) 用更精确的 path 缩小范围；2) 用 include 限定文件类型"
-                f'（如 include="*.py"）；3) 用更具体的 pattern。（可配置 grep_timeout_sec）'
+                f'（如 include="*.py"）；3) 用更具体的 pattern。（可配置 grep_timeout_sec）')
             )
 
         if not results:
-            return self._append_traversal_note(f"未找到匹配 '{pattern}' 的内容。")
+            return self._append_traversal_note((f"No matches for '{pattern}'." if runtime_english() else f"未找到匹配 '{pattern}' 的内容。"))
 
         scan_summary = ""
         match_results = []
@@ -1119,7 +1133,7 @@ class FilesystemHandler:
 
         if not match_results and scan_summary:
             return self._append_traversal_note(
-                f"未找到匹配 '{pattern}' 的内容。\n[grep] {scan_summary}"
+                (f"No matches for '{pattern}'.\n[grep] {scan_summary}" if runtime_english() else f"未找到匹配 '{pattern}' 的内容。\n[grep] {scan_summary}")
             )
 
         lines: list[str] = []
@@ -1136,9 +1150,9 @@ class FilesystemHandler:
             lines.append(f"\n[grep] {scan_summary}")
 
         total = len(match_results)
-        header = f"找到 {total} 条匹配"
+        header = (f'Found {total} matches' if runtime_english() else f"找到 {total} 条匹配")
         if total >= max_results:
-            header += f"（已达上限 {max_results}，可能还有更多）"
+            header += (f' (limit {max_results} reached; more may exist)' if runtime_english() else f"（已达上限 {max_results}，可能还有更多）")
         header += ":\n"
 
         output = header + "\n".join(lines)
@@ -1149,9 +1163,9 @@ class FilesystemHandler:
             overflow_path = save_overflow("grep", output)
             truncated = "\n".join(output.split("\n")[: self.SHELL_MAX_LINES])
             truncated += (
-                f"\n\n[OUTPUT_TRUNCATED] 完整结果已保存到: {overflow_path}\n"
+                (f'\n\n[OUTPUT_TRUNCATED] Full result saved to: {overflow_path}\nUse read_file(path="{overflow_path}", offset={self.SHELL_MAX_LINES + 1}) to continue.' if runtime_english() else f"\n\n[OUTPUT_TRUNCATED] 完整结果已保存到: {overflow_path}\n"
                 f'使用 read_file(path="{overflow_path}", offset={self.SHELL_MAX_LINES + 1}) '
-                f"查看后续内容。"
+                f"查看后续内容。")
             )
             return truncated
 
@@ -1164,7 +1178,7 @@ class FilesystemHandler:
 
         pattern = params.get("pattern", "")
         if not pattern:
-            return "❌ glob 缺少必要参数 'pattern'。"
+            return ("❌ glob requires 'pattern'." if runtime_english() else "❌ glob 缺少必要参数 'pattern'。")
 
         path = params.get("path", ".")
         guard = self._guard_path_boundary(path, op="glob")
@@ -1177,7 +1191,7 @@ class FilesystemHandler:
 
         dir_path = self.agent.file_tool._resolve_path(path)
         if not dir_path.is_dir():
-            return f"❌ 目录不存在: {path}"
+            return (f'❌ Directory not found: {path}' if runtime_english() else f"❌ 目录不存在: {path}")
 
         glob_pattern = pattern[3:] if pattern.startswith("**/") else pattern
         max_show = params.get("max_results", self.GLOB_MAX_RESULTS)
@@ -1232,40 +1246,40 @@ class FilesystemHandler:
             msg = str(e)
             if msg.startswith("glob refused"):
                 return (
-                    f"❌ glob 被拒绝执行: {msg}\n"
+                    (f'❌ glob denied: {msg}\nHint: narrow path to a project subdirectory (e.g. src/ or docs/); avoid runtime data directories or the entire home directory.' if runtime_english() else f"❌ glob 被拒绝执行: {msg}\n"
                     f"提示: 请缩小 path 到具体的项目子目录（如 src/、docs/），"
-                    f"避免扫描运行时数据目录或整个用户主目录。"
+                    f"避免扫描运行时数据目录或整个用户主目录。")
                 )
-            return f"❌ glob 失败: {e}"
+            return (f'❌ glob failed: {e}' if runtime_english() else f"❌ glob 失败: {e}")
         except TimeoutError:
             cancel_event.set()
             return (
-                f"❌ glob 超时（>{glob_timeout}s）。"
+                (f'❌ glob timed out (>{glob_timeout}s). Narrow path, use a more specific pattern, and avoid runtime, dependency or log directories. (Configurable via glob_timeout_sec.)' if runtime_english() else f"❌ glob 超时（>{glob_timeout}s）。"
                 f"建议：1) 用更精确的 path 缩小范围；2) 用更具体的 pattern；"
-                f"3) 避免扫描运行时、依赖或日志目录。（可配置 glob_timeout_sec）"
+                f"3) 避免扫描运行时、依赖或日志目录。（可配置 glob_timeout_sec）")
             )
 
         if not scan.matches:
-            output = f"未找到匹配 '{pattern}' 的文件。"
+            output = (f"No files match '{pattern}'." if runtime_english() else f"未找到匹配 '{pattern}' 的文件。")
             if scan.capped_reason:
                 output += (
-                    f"\n[glob] 扫描提前停止: {scan.capped_reason}。"
-                    f"已扫描 {scan.dirs_scanned} 个目录 / {scan.files_scanned} 个文件。"
+                    (f'\n[glob] Scan stopped early: {scan.capped_reason}. Scanned {scan.dirs_scanned} directories / {scan.files_scanned} files.' if runtime_english() else f"\n[glob] 扫描提前停止: {scan.capped_reason}。"
+                    f"已扫描 {scan.dirs_scanned} 个目录 / {scan.files_scanned} 个文件。")
                 )
             return self._append_traversal_note(output)
 
         total = scan.total_matches
         file_list = [r[0] for r in scan.matches[:max_show]]
-        output = f"找到 {total} 个文件（按修改时间排序）:\n" + "\n".join(file_list)
+        output = (f'Found {total} files (sorted by modification time):\n' if runtime_english() else f"找到 {total} 个文件（按修改时间排序）:\n") + "\n".join(file_list)
 
         if scan.capped_reason:
             output += (
-                f"\n\n[OUTPUT_TRUNCATED] glob partial: {scan.capped_reason}。"
+                (f'\n\n[OUTPUT_TRUNCATED] glob partial: {scan.capped_reason}. Scanned {scan.dirs_scanned} directories / {scan.files_scanned} files; showing the first {len(file_list)} matches by modification time.' if runtime_english() else f"\n\n[OUTPUT_TRUNCATED] glob partial: {scan.capped_reason}。"
                 f"已扫描 {scan.dirs_scanned} 个目录 / {scan.files_scanned} 个文件，"
-                f"显示按修改时间排序的前 {len(file_list)} 个匹配。"
+                f"显示按修改时间排序的前 {len(file_list)} 个匹配。")
             )
         elif total > max_show:
-            output += f"\n\n[OUTPUT_TRUNCATED] 共 {total} 个文件，已显示前 {max_show} 个。"
+            output += (f'\n\n[OUTPUT_TRUNCATED] {total} files total; showing the first {max_show}.' if runtime_english() else f"\n\n[OUTPUT_TRUNCATED] 共 {total} 个文件，已显示前 {max_show} 个。")
 
         return self._append_traversal_note(output)
 
@@ -1274,7 +1288,7 @@ class FilesystemHandler:
         if not skipped:
             return output
         return (
-            f"{output}\n\n[提示] 已跳过 {skipped} 个不可访问或临时变化的目录，其余结果已正常返回。"
+            (f'{output}\n\n[Hint] Skipped {skipped} inaccessible or temporarily changed directories; other results were returned normally.' if runtime_english() else f"{output}\n\n[提示] 已跳过 {skipped} 个不可访问或临时变化的目录，其余结果已正常返回。")
         )
 
     async def _move_file(self, params: dict) -> str:
@@ -1294,9 +1308,9 @@ class FilesystemHandler:
             or ""
         )
         if not src or not dst:
-            return "❌ move_file 缺少必要参数 'src' 和 'dst'。"
+            return ("❌ move_file requires 'src' and 'dst'." if runtime_english() else "❌ move_file 缺少必要参数 'src' 和 'dst'。")
         if "\x00" in src or "\x00" in dst:
-            return "❌ move_file 路径包含无效空字符，请去掉不可见字符后重试。"
+            return ('❌ move_file paths contain invalid null characters. Remove them and retry.' if runtime_english() else "❌ move_file 路径包含无效空字符，请去掉不可见字符后重试。")
         for raw in (src, dst):
             guard = self._guard_path_boundary(raw, op="move")
             if guard:
@@ -1308,7 +1322,7 @@ class FilesystemHandler:
             for raw in (src, dst):
                 target = self._resolve_to_abs(raw)
                 if not self._is_under_any_root(target, write_roots):
-                    msg = f"❌ 自检自动修复护栏：禁止移动该路径。\n目标: {target}"
+                    msg = (f'❌ Automatic repair guard: moving this path is prohibited.\nTarget: {target}' if runtime_english() else f"❌ 自检自动修复护栏：禁止移动该路径。\n目标: {target}")
                     logger.warning(msg)
                     return msg
 
@@ -1316,7 +1330,7 @@ class FilesystemHandler:
         dst_path = self.agent.file_tool._resolve_path(dst)
 
         if not src_path.exists():
-            return f"❌ 源路径不存在: {src}"
+            return (f'❌ Source path not found: {src}' if runtime_english() else f"❌ 源路径不存在: {src}")
 
         final_dst_path = (
             dst_path / src_path.name if dst_path.exists() and dst_path.is_dir() else dst_path
@@ -1324,12 +1338,15 @@ class FilesystemHandler:
         kind = "目录" if src_path.is_dir() else "文件"
         success = await self.agent.file_tool.move(src, dst)
         if not success:
-            return f"❌ 移动失败: {src} -> {dst}"
+            return (f'❌ Move failed: {src} -> {dst}' if runtime_english() else f"❌ 移动失败: {src} -> {dst}")
         if src_path.exists():
-            return f"⚠️ 移动操作返回成功但源路径仍存在: {src}"
+            return (f'⚠️ Move reported success but the source still exists: {src}' if runtime_english() else f"⚠️ 移动操作返回成功但源路径仍存在: {src}")
         if not final_dst_path.exists():
-            return f"⚠️ 移动操作返回成功但目标路径不存在: {final_dst_path}"
-        result_text = f"{kind}已移动: {src} -> {final_dst_path}"
+            return (f'⚠️ Move reported success but the destination does not exist: {final_dst_path}' if runtime_english() else f"⚠️ 移动操作返回成功但目标路径不存在: {final_dst_path}")
+        result_text = (
+            f"{'File' if kind == '文件' else 'Directory'} moved: {src} -> {final_dst_path}"
+            if runtime_english() else f"{kind}已移动: {src} -> {final_dst_path}"
+        )
         return self._mutation_result(
             result_text,
             action="move",
@@ -1344,7 +1361,7 @@ class FilesystemHandler:
         """删除文件或空目录"""
         path = params.get("path", "")
         if not path:
-            return "❌ delete_file 缺少必要参数 'path'。"
+            return ("❌ delete_file requires 'path'." if runtime_english() else "❌ delete_file 缺少必要参数 'path'。")
         guard = self._guard_path_boundary(path, op="delete")
         if guard:
             return guard
@@ -1354,33 +1371,36 @@ class FilesystemHandler:
             target = self._resolve_to_abs(path)
             write_roots = policy.get("write_roots") or []
             if not self._is_under_any_root(target, write_roots):
-                msg = f"❌ 自检自动修复护栏：禁止删除该路径。\n目标: {target}"
+                msg = (f'❌ Automatic repair guard: deleting this path is prohibited.\nTarget: {target}' if runtime_english() else f"❌ 自检自动修复护栏：禁止删除该路径。\n目标: {target}")
                 logger.warning(msg)
                 return msg
 
         file_path = self.agent.file_tool._resolve_path(path)
 
         if not file_path.exists():
-            return f"❌ 路径不存在: {path}"
+            return (f'❌ Path not found: {path}' if runtime_english() else f"❌ 路径不存在: {path}")
 
         if file_path.is_dir():
             try:
                 children = list(file_path.iterdir())
             except PermissionError:
-                return f"❌ 没有权限访问目录: {path}"
+                return (f'❌ Permission denied accessing directory: {path}' if runtime_english() else f"❌ 没有权限访问目录: {path}")
             if children:
                 return (
-                    f"❌ 目录非空 ({len(children)} 个项目)，不允许直接删除。"
-                    f"请确认是否确实需要删除此目录及其所有内容。"
+                    (f'❌ Directory is not empty ({len(children)} entries) and cannot be deleted directly. Confirm whether the directory and its contents really need deletion.' if runtime_english() else f"❌ 目录非空 ({len(children)} 个项目)，不允许直接删除。"
+                    f"请确认是否确实需要删除此目录及其所有内容。")
                 )
 
         is_dir = file_path.is_dir()
         success = await self.agent.file_tool.delete(path)
         if success:
             if file_path.exists():
-                return f"⚠️ 删除操作返回成功但路径仍存在: {path}"
+                return (f'⚠️ Deletion reported success but the path still exists: {path}' if runtime_english() else f"⚠️ 删除操作返回成功但路径仍存在: {path}")
             kind = "目录" if is_dir else "文件"
-            result_text = f"{kind}已删除: {path}"
+            result_text = (
+                f"{'Directory' if is_dir else 'File'} deleted: {path}"
+                if runtime_english() else f"{kind}已删除: {path}"
+            )
             return self._mutation_result(
                 result_text,
                 action="delete",
@@ -1388,7 +1408,7 @@ class FilesystemHandler:
                 path=str(file_path),
                 requested_path=str(path),
             )
-        return f"❌ 删除失败: {path}"
+        return (f'❌ Deletion failed: {path}' if runtime_english() else f"❌ 删除失败: {path}")
 
 
 def create_handler(agent: "Agent"):

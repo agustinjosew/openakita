@@ -91,3 +91,8 @@ def apply_request_locale(session: object, header: str | None) -> None:
     config = getattr(session, "config", None)
     if config is not None and isinstance(header, str) and header.strip():
         config.language = preferred_locale(header)
+
+
+def runtime_english() -> bool:
+    """Select English for an explicitly bound non-Chinese runtime turn."""
+    return active_locale() == "en"

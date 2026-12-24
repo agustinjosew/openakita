@@ -20,6 +20,7 @@ MCP 处理器
 # 详见 docs/policy_v2_research.md §4.21
 """
 
+from openakita.localization import runtime_english
 import json
 import logging
 from typing import TYPE_CHECKING, Any
@@ -82,7 +83,7 @@ class MCPHandler:
             return await management_tools[tool_name](params)
 
         if not settings.mcp_enabled:
-            return "❌ MCP 已禁用。请在 .env 中设置 MCP_ENABLED=true 启用"
+            return ('❌ MCP is disabled. Set MCP_ENABLED=true in .env to enable it.' if runtime_english() else "❌ MCP 已禁用。请在 .env 中设置 MCP_ENABLED=true 启用")
 
         dispatch = {
             "call_mcp_tool": self._call_tool,
@@ -107,9 +108,9 @@ class MCPHandler:
         catalog = self.agent.mcp_catalog
         server_info = catalog.get_server(server) if catalog else None
         if server_info and not server_info.enabled:
-            return f"❌ MCP 服务器 {server} 已禁用，无法调用"
+            return (f'❌ MCP server {server} is disabled and cannot be called.' if runtime_english() else f"❌ MCP 服务器 {server} 已禁用，无法调用")
         if catalog and hasattr(catalog, "has_server") and not catalog.has_server(server):
-            return f"❌ MCP 服务器 '{server}' 不在此 Agent 的可用范围内"
+            return (f"❌ MCP server '{server}' is outside this agent's available scope." if runtime_english() else f"❌ MCP 服务器 '{server}' 不在此 Agent 的可用范围内")
 
         client = self.agent.mcp_client
 
@@ -120,7 +121,7 @@ class MCPHandler:
             await prepare_chrome_devtools_args(client, server)
             result = await client.connect(server)
             if not result.success:
-                return f"❌ 无法连接到 MCP 服务器 {server}: {result.error}"
+                return (f'❌ Unable to connect to MCP server {server}: {result.error}' if runtime_english() else f"❌ 无法连接到 MCP 服务器 {server}: {result.error}")
             auto_connected = True
 
         result = await client.call_tool(server, mcp_tool_name, arguments)
@@ -139,7 +140,7 @@ class MCPHandler:
                 auto_connected=auto_connected,
                 reconnected=bool(getattr(result, "reconnected", False)),
             )
-            return f"✅ MCP 工具调用成功:\n{safe_data}\n\n{envelope}"
+            return (f'✅ MCP tool call succeeded:\n{safe_data}\n\n{envelope}' if runtime_english() else f"✅ MCP 工具调用成功:\n{safe_data}\n\n{envelope}")
         else:
             envelope = _build_mcp_envelope(
                 status="error",
@@ -149,7 +150,7 @@ class MCPHandler:
                 reconnected=bool(getattr(result, "reconnected", False)),
                 error=str(result.error or ""),
             )
-            return f"❌ MCP 工具调用失败: {result.error}\n\n{envelope}"
+            return (f'❌ MCP tool call failed: {result.error}\n\n{envelope}' if runtime_english() else f"❌ MCP 工具调用失败: {result.error}\n\n{envelope}")
 
     async def _list_servers(self, params: dict) -> str:
         """列出 MCP 服务器及其工具"""
@@ -160,20 +161,20 @@ class MCPHandler:
 
         if not all_ids:
             return (
-                "当前没有配置 MCP 服务器\n\n"
-                "提示: 使用 add_mcp_server 工具添加服务器，或在 mcps/ 目录下手动配置"
+                ('No MCP servers configured.\n\nHint: use add_mcp_server or configure a server manually in mcps/.' if runtime_english() else "当前没有配置 MCP 服务器\n\n"
+                "提示: 使用 add_mcp_server 工具添加服务器，或在 mcps/ 目录下手动配置")
             )
 
         from ...config import settings
 
-        output = f"已配置 {len(all_ids)} 个 MCP 服务器:\n\n"
+        output = (f'{len(all_ids)} configured MCP servers:\n\n' if runtime_english() else f"已配置 {len(all_ids)} 个 MCP 服务器:\n\n")
 
         for server_id in all_ids:
             is_connected = server_id in connected
-            status = "🟢 已连接" if is_connected else "⚪ 未连接"
+            status = ('🟢 Connected' if runtime_english() else "🟢 已连接") if is_connected else ('⚪ Disconnected' if runtime_english() else "⚪ 未连接")
 
             workspace_dir = settings.mcp_config_path / server_id
-            source = "📁 工作区" if workspace_dir.exists() else "📦 内置"
+            source = ('📁 Workspace' if runtime_english() else "📁 工作区") if workspace_dir.exists() else ('📦 Built-in' if runtime_english() else "📦 内置")
             output += f"### {server_id} {status} [{source}]\n"
 
             tools = self.agent.mcp_client.list_tools(server_id)
@@ -181,23 +182,23 @@ class MCPHandler:
                 for t in tools:
                     output += f"- **{t.name}**: {t.description}\n"
             elif is_connected:
-                output += "- *(无工具)*\n"
+                output += ('- *(No tools)*\n' if runtime_english() else "- *(无工具)*\n")
             else:
                 catalog_tools = self.agent.mcp_catalog.list_tools(server_id)
                 if catalog_tools:
                     for t in catalog_tools:
                         output += f"- **{t.name}**: {t.description}\n"
                 else:
-                    output += "- *(未连接，使用 `connect_mcp_server` 连接后发现工具)*\n"
+                    output += ('- *(Disconnected; use connect_mcp_server to discover tools)*\n' if runtime_english() else "- *(未连接，使用 `connect_mcp_server` 连接后发现工具)*\n")
             output += "\n"
 
         output += (
-            "**可用操作**:\n"
+            ('**Available operations**:\n- `call_mcp_tool(server, tool_name, arguments)` call a tool\n- `connect_mcp_server(server)` connect\n- `get_mcp_instructions(server)` get instructions\n- `add_mcp_server(name, ...)` add a server\n- `remove_mcp_server(name)` remove a server' if runtime_english() else "**可用操作**:\n"
             "- `call_mcp_tool(server, tool_name, arguments)` 调用工具\n"
             "- `connect_mcp_server(server)` 连接服务器\n"
             "- `get_mcp_instructions(server)` 获取详细使用说明\n"
             "- `add_mcp_server(name, ...)` 添加新服务器\n"
-            "- `remove_mcp_server(name)` 移除服务器"
+            "- `remove_mcp_server(name)` 移除服务器")
         )
         return output
 
@@ -207,9 +208,9 @@ class MCPHandler:
         instructions = self.agent.mcp_catalog.get_server_instructions(server)
 
         if instructions:
-            return f"# MCP 服务器 {server} 使用说明\n\n{instructions}"
+            return (f'# MCP server {server} instructions\n\n{instructions}' if runtime_english() else f"# MCP 服务器 {server} 使用说明\n\n{instructions}")
         else:
-            return f"❌ 未找到服务器 {server} 的使用说明，或服务器不存在"
+            return (f'❌ Instructions for server {server} not found, or the server does not exist.' if runtime_english() else f"❌ 未找到服务器 {server} 的使用说明，或服务器不存在")
 
     def _sync_catalog(self, server: str) -> None:
         """同步运行时工具到 catalog（MCPCatalog 内部缓存会自动失效）"""
@@ -225,14 +226,14 @@ class MCPHandler:
         client = self.agent.mcp_client
 
         if catalog and hasattr(catalog, "has_server") and not catalog.has_server(server):
-            return f"❌ MCP 服务器 '{server}' 不在此 Agent 的可用范围内"
+            return (f"❌ MCP server '{server}' is outside this agent's available scope." if runtime_english() else f"❌ MCP 服务器 '{server}' 不在此 Agent 的可用范围内")
 
         if client.is_connected(server):
             tools = client.list_tools(server)
-            return f"✅ 已连接到 {server}（{len(tools)} 个工具可用）"
+            return (f'✅ Connected to {server} ({len(tools)} tools available)' if runtime_english() else f"✅ 已连接到 {server}（{len(tools)} 个工具可用）")
 
         if not client.has_server(server):
-            return f"❌ 服务器 {server} 未配置。请先用 add_mcp_server 添加或检查名称"
+            return (f'❌ Server {server} is not configured. Use add_mcp_server or check the name.' if runtime_english() else f"❌ 服务器 {server} 未配置。请先用 add_mcp_server 添加或检查名称")
 
         from ..mcp_workspace import prepare_chrome_devtools_args
 
@@ -243,11 +244,11 @@ class MCPHandler:
             tools = client.list_tools(server)
             tool_names = [t.name for t in tools]
             return (
-                f"✅ 已连接到 MCP 服务器: {server}\n"
-                f"发现 {len(tools)} 个工具: {', '.join(tool_names)}"
+                (f"✅ Connected to MCP server: {server}\nDiscovered {len(tools)} tools: {', '.join(tool_names)}" if runtime_english() else f"✅ 已连接到 MCP 服务器: {server}\n"
+                f"发现 {len(tools)} 个工具: {', '.join(tool_names)}")
             )
         else:
-            return f"❌ 连接 MCP 服务器失败: {server}\n原因: {result.error}"
+            return (f'❌ Failed to connect to MCP server: {server}\nReason: {result.error}' if runtime_english() else f"❌ 连接 MCP 服务器失败: {server}\n原因: {result.error}")
 
     async def _disconnect_server(self, params: dict) -> str:
         """断开 MCP 服务器"""
@@ -255,10 +256,10 @@ class MCPHandler:
         client = self.agent.mcp_client
 
         if not client.is_connected(server):
-            return f"⚪ 服务器 {server} 未连接"
+            return (f'⚪ Server {server} is not connected' if runtime_english() else f"⚪ 服务器 {server} 未连接")
 
         await client.disconnect(server)
-        return f"✅ 已断开 MCP 服务器: {server}"
+        return (f'✅ Disconnected MCP server: {server}' if runtime_english() else f"✅ 已断开 MCP 服务器: {server}")
 
     # ==================== 配置管理工具 ====================
 
@@ -271,21 +272,21 @@ class MCPHandler:
 
         name = params.get("name", "").strip()
         if not name:
-            return "❌ 服务器名称不能为空"
+            return ('❌ Server name cannot be empty' if runtime_english() else "❌ 服务器名称不能为空")
 
         transport = params.get("transport", "stdio")
         if transport not in VALID_TRANSPORTS:
             return (
-                f"❌ 不支持的传输协议: {transport}（支持: {', '.join(sorted(VALID_TRANSPORTS))}）"
+                (f"❌ Unsupported transport: {transport} (supported: {', '.join(sorted(VALID_TRANSPORTS))})" if runtime_english() else f"❌ 不支持的传输协议: {transport}（支持: {', '.join(sorted(VALID_TRANSPORTS))}）")
             )
 
         command = params.get("command", "")
         url = params.get("url", "")
 
         if transport == "stdio" and not command:
-            return "❌ stdio 模式需要指定 command 参数"
+            return ('❌ stdio mode requires command' if runtime_english() else "❌ stdio 模式需要指定 command 参数")
         if transport in ("streamable_http", "sse") and not url:
-            return f"❌ {transport} 模式需要指定 url 参数"
+            return (f'❌ {transport} mode requires url' if runtime_english() else f"❌ {transport} 模式需要指定 url 参数")
 
         result = await add_server_to_workspace(
             name=name,
@@ -308,18 +309,18 @@ class MCPHandler:
         if cr.get("connected"):
             tools = self.agent.mcp_client.list_tools(name)
             tool_names = [t.name for t in tools]
-            connect_msg = f"\n\n✅ 已自动连接，发现 {len(tools)} 个工具: {', '.join(tool_names)}"
+            connect_msg = (f"\n\n✅ Automatically connected; discovered {len(tools)} tools: {', '.join(tool_names)}" if runtime_english() else f"\n\n✅ 已自动连接，发现 {len(tools)} 个工具: {', '.join(tool_names)}")
         else:
             connect_msg = (
-                f"\n\n⚠️ 自动连接失败: {cr.get('error', '未知')}\n"
-                f'配置已保存，可稍后手动调用 `connect_mcp_server("{name}")` 重试'
+                (f'''\n\n⚠️ Automatic connection failed: {cr.get('error', '未知')}\nConfiguration saved. Retry manually later with `connect_mcp_server("{name}")`.''' if runtime_english() else f"\n\n⚠️ 自动连接失败: {cr.get('error', '未知')}\n"
+                f'配置已保存，可稍后手动调用 `connect_mcp_server("{name}")` 重试')
             )
 
         return (
-            f"✅ 已添加 MCP 服务器: {name}\n"
+            (f"✅ Added MCP server: {name}\n  Transport: {transport}\n  Configuration path: {result['path']}{connect_msg}" if runtime_english() else f"✅ 已添加 MCP 服务器: {name}\n"
             f"  传输: {transport}\n"
             f"  配置路径: {result['path']}"
-            f"{connect_msg}"
+            f"{connect_msg}")
         )
 
     async def _remove_server(self, params: dict) -> str:
@@ -328,7 +329,7 @@ class MCPHandler:
 
         name = params.get("name", "").strip()
         if not name:
-            return "❌ 服务器名称不能为空"
+            return ('❌ Server name cannot be empty' if runtime_english() else "❌ 服务器名称不能为空")
 
         result = await remove_server_from_workspace(
             name,
@@ -340,7 +341,7 @@ class MCPHandler:
 
         if result["status"] == "error":
             return f"❌ {result['message']}"
-        return f"✅ 已移除 MCP 服务器: {name}"
+        return (f'✅ Removed MCP server: {name}' if runtime_english() else f"✅ 已移除 MCP 服务器: {name}")
 
     async def _reload_servers(self, params: dict) -> str:
         """重新加载所有 MCP 配置
@@ -364,11 +365,11 @@ class MCPHandler:
         )
 
         return (
-            f"✅ MCP 配置已重新加载\n"
+            (f"✅ MCP configuration reloaded\n  In catalog: {counts['catalog_count']} servers\n  Connectable: {counts['client_count']} servers\n  Previously connected servers disconnected: {counts['previously_connected']}\n\nUse `connect_mcp_server(server)` to reconnect." if runtime_english() else f"✅ MCP 配置已重新加载\n"
             f"  目录中: {counts['catalog_count']} 个服务器\n"
             f"  可连接: {counts['client_count']} 个服务器\n"
             f"  之前已连接的 {counts['previously_connected']} 个服务器已断开\n\n"
-            f"使用 `connect_mcp_server(server)` 重新连接"
+            f"使用 `connect_mcp_server(server)` 重新连接")
         )
 
 

@@ -24,6 +24,7 @@
 # 详见 docs/policy_v2_research.md §4.21
 """
 
+from openakita.localization import runtime_english
 import logging
 import re
 from pathlib import Path
@@ -120,9 +121,9 @@ class BrowserHandler:
             from openakita.runtime_env import IS_FROZEN
 
             if IS_FROZEN:
-                return "❌ 浏览器服务未启动。请尝试重启应用，如仍有问题请查看日志排查原因。"
+                return ('❌ Browser service has not started. Restart the application; check logs if the problem persists.' if runtime_english() else "❌ 浏览器服务未启动。请尝试重启应用，如仍有问题请查看日志排查原因。")
             else:
-                return "❌ 浏览器模块未启动。请安装: pip install playwright && playwright install chromium"
+                return ('❌ Browser module has not started. Install: pip install playwright && playwright install chromium' if runtime_english() else "❌ 浏览器模块未启动。请安装: pip install playwright && playwright install chromium")
         return None
 
     async def handle(self, tool_name: str, params: dict[str, Any]) -> str | list:
@@ -189,8 +190,8 @@ class BrowserHandler:
             return {
                 "success": False,
                 "error": (
-                    f"浏览器被其他 Agent 占用（{current_holder or '未知'}），"
-                    f"等待 {int(_BROWSER_LOCK_TIMEOUT)}秒后超时。请稍后重试。"
+                    (f"Browser is occupied by another agent ({current_holder or '未知'}); timed out after {int(_BROWSER_LOCK_TIMEOUT)} seconds. Try again later." if runtime_english() else f"浏览器被其他 Agent 占用（{current_holder or '未知'}），"
+                    f"等待 {int(_BROWSER_LOCK_TIMEOUT)}秒后超时。请稍后重试。")
                 ),
             }
 
@@ -230,7 +231,7 @@ class BrowserHandler:
                     )
                     if expected_url and source.get("current_url") != expected_url:
                         source["warning"] = (
-                            "当前浏览器页面与预期 URL 不一致，可能是页面跳转或其他任务改变了当前页。"
+                            ('The current browser page differs from the expected URL, possibly due to navigation or another task.' if runtime_english() else "当前浏览器页面与预期 URL 不一致，可能是页面跳转或其他任务改变了当前页。")
                         )
                         source["expected_url"] = expected_url
                     result["source"] = source
@@ -281,10 +282,10 @@ class BrowserHandler:
                 self.agent._browser_user_closed = True
                 return {
                     "success": False,
-                    "error": "浏览器连接已断开（可能被用户关闭）。\n"
+                    "error": ('Browser disconnected (possibly closed by the user).\nImportant: Do not reopen the foreground browser automatically. Inform the user first. Only after explicit confirmation may you call browser_open with {"user_confirmed": true} to restart it.' if runtime_english() else "浏览器连接已断开（可能被用户关闭）。\n"
                     "【重要】不要自动重新打开前台浏览器。请先向用户说明浏览器已关闭，"
                     "只有在用户明确确认继续后，才能调用 browser_open 并传入 "
-                    '{"user_confirmed": true} 重新启动。',
+                    '{"user_confirmed": true} 重新启动。'),
                 }
 
             return {"success": False, "error": error_str}
@@ -362,9 +363,9 @@ class BrowserHandler:
             return {
                 "success": False,
                 "error": (
-                    "浏览器之前已被用户关闭。为避免在用户未确认时重新打开前台浏览器，"
+                    ('The user previously closed the browser. Launch was blocked to avoid reopening without confirmation. Ask the user first; after confirmation call browser_open({"visible": true, "user_confirmed": true}).' if runtime_english() else "浏览器之前已被用户关闭。为避免在用户未确认时重新打开前台浏览器，"
                     "本次启动已被拦截。请先询问用户是否继续；用户确认后再调用 "
-                    'browser_open({"visible": true, "user_confirmed": true})。'
+                    'browser_open({"visible": true, "user_confirmed": true})。')
                 ),
             }
 
@@ -397,10 +398,10 @@ class BrowserHandler:
                     return {
                         "success": False,
                         "error": (
-                            "浏览器连接已断开（可能被用户关闭）。为避免在用户未确认时"
+                            ('Browser disconnected (possibly closed by the user). Launch was blocked to avoid reopening without confirmation. Ask the user first; after confirmation call browser_open({"visible": true, "user_confirmed": true}).' if runtime_english() else "浏览器连接已断开（可能被用户关闭）。为避免在用户未确认时"
                             "重新打开前台浏览器，本次启动已被拦截。请先询问用户是否继续；"
                             "用户确认后再调用 "
-                            'browser_open({"visible": true, "user_confirmed": true})。'
+                            'browser_open({"visible": true, "user_confirmed": true})。')
                         ),
                     }
         elif manager.is_ready:
@@ -443,8 +444,8 @@ class BrowserHandler:
                 devtools_info = detect_chrome_devtools_mcp()
                 if devtools_info["available"] and not manager.using_user_chrome:
                     result_data["hint"] = (
-                        "提示：检测到 Chrome DevTools MCP 可用。如需保留登录状态，"
-                        "可使用 call_mcp_tool('chrome-devtools', ...) 调用。"
+                        ("Hint: Chrome DevTools MCP is available. To retain login state, use call_mcp_tool('chrome-devtools', ...)." if runtime_english() else "提示：检测到 Chrome DevTools MCP 可用。如需保留登录状态，"
+                        "可使用 call_mcp_tool('chrome-devtools', ...) 调用。")
                     )
             except Exception:
                 pass
@@ -466,14 +467,14 @@ class BrowserHandler:
                 devtools_info = detect_chrome_devtools_mcp()
                 if devtools_info["available"]:
                     hints.append(
-                        "备选方案：Chrome DevTools MCP 可用，可通过 "
-                        "call_mcp_tool('chrome-devtools', 'navigate_page', {url: '...'}) 操作浏览器。"
+                        ("Alternative: Chrome DevTools MCP is available; use call_mcp_tool('chrome-devtools', 'navigate_page', {url: '...'})." if runtime_english() else "备选方案：Chrome DevTools MCP 可用，可通过 "
+                        "call_mcp_tool('chrome-devtools', 'navigate_page', {url: '...'}) 操作浏览器。")
                     )
                 mcp_chrome_available = await check_mcp_chrome_extension()
                 if mcp_chrome_available:
                     hints.append(
-                        "备选方案：mcp-chrome 扩展已运行，可通过 "
-                        "call_mcp_tool('chrome-browser', ...) 操作浏览器。"
+                        ("Alternative: the mcp-chrome extension is running; use call_mcp_tool('chrome-browser', ...)." if runtime_english() else "备选方案：mcp-chrome 扩展已运行，可通过 "
+                        "call_mcp_tool('chrome-browser', ...) 操作浏览器。")
                     )
             except Exception:
                 pass
@@ -487,19 +488,19 @@ class BrowserHandler:
 
                     if BrowserManager._is_chrome_process_running():
                         chrome_running_hint = (
-                            "检测到 Chrome 浏览器正在运行，这可能导致配置文件冲突。"
-                            "请尝试关闭 Chrome 后重试，或直接使用内置浏览器。"
+                            ('Chrome is running and may cause a profile conflict. Close Chrome and retry, or use the built-in browser.' if runtime_english() else "检测到 Chrome 浏览器正在运行，这可能导致配置文件冲突。"
+                            "请尝试关闭 Chrome 后重试，或直接使用内置浏览器。")
                         )
                 except Exception:
                     pass
-                error_msg = "❌ 无法启动浏览器。" + (
+                error_msg = ('❌ Unable to start browser.' if runtime_english() else "❌ 无法启动浏览器。") + (
                     chrome_running_hint
-                    or "浏览器组件已内置，请尝试重启应用。"
-                    "如仍有问题，请检查杀毒软件是否拦截 Chromium 启动。"
+                    or ('Browser components are bundled. Restart the application; check whether antivirus blocks Chromium if the issue persists.' if runtime_english() else "浏览器组件已内置，请尝试重启应用。"
+                    "如仍有问题，请检查杀毒软件是否拦截 Chromium 启动。")
                 )
             else:
                 error_msg = (
-                    "无法启动浏览器。请安装: pip install playwright && playwright install chromium"
+                    ('Unable to start browser. Install: pip install playwright && playwright install chromium' if runtime_english() else "无法启动浏览器。请安装: pip install playwright && playwright install chromium")
                 )
             if hints:
                 error_msg += "\n\n" + "\n".join(hints)
@@ -518,8 +519,8 @@ class BrowserHandler:
             "success": False,
             "result": {"is_open": False, "status": "install_confirmation_required"},
             "error": (
-                "浏览器自动化可选组件尚未安装。系统已在会话中显示安装确认卡片，"
-                "请等待用户直接选择，不要调用 ask_user 重复询问。\n"
+                ('The optional browser automation component is not installed. An installation confirmation card is already displayed in the session; wait for the user to choose, and do not ask again using ask_user.\n' if runtime_english() else "浏览器自动化可选组件尚未安装。系统已在会话中显示安装确认卡片，"
+                "请等待用户直接选择，不要调用 ask_user 重复询问。\n")
                 + optional_feature_marker(visible=visible)
             ),
         }
@@ -542,11 +543,11 @@ class BrowserHandler:
         user, which was the root cause of #470.
         """
         headed = bool(getattr(manager, "visible", False))
-        mode = "有界面自动化模式" if headed else "后台自动化模式"
-        action = "已连接" if status == "already_running" else "已启动"
+        mode = ('headed automation mode' if runtime_english() else "有界面自动化模式") if headed else ('background automation mode' if runtime_english() else "后台自动化模式")
+        action = ('connected' if runtime_english() else "已连接") if status == "already_running" else ('started' if runtime_english() else "已启动")
         visibility_note = (
-            "`visible/headed` 仅表示浏览器自动化不是 headless；"
-            "尚未验证系统桌面窗口是否可见或处于前台。"
+            ('`visible/headed` only means the browser is not headless; it does not verify that the desktop window is visible or in the foreground.' if runtime_english() else "`visible/headed` 仅表示浏览器自动化不是 headless；"
+            "尚未验证系统桌面窗口是否可见或处于前台。")
         )
 
         return {
@@ -563,8 +564,8 @@ class BrowserHandler:
             "using_user_chrome": getattr(manager, "using_user_chrome", False),
             "visibility_note": visibility_note,
             "message": (
-                f"浏览器自动化会话{action}（{mode}），共 {tab_count} 个标签页。"
-                "如用户看不到窗口，请使用桌面窗口/截图工具验证并切换到前台。"
+                (f'Browser automation session {action} ({mode}), {tab_count} tabs. If the user cannot see a window, verify and bring it to the foreground with desktop window/screenshot tools.' if runtime_english() else f"浏览器自动化会话{action}（{mode}），共 {tab_count} 个标签页。"
+                "如用户看不到窗口，请使用桌面窗口/截图工具验证并切换到前台。")
             ),
         }
 
@@ -583,12 +584,12 @@ class BrowserHandler:
             overflow_path = save_overflow("browser_get_content", output)
             output = output[:max_length]
             output += (
-                f"\n\n[OUTPUT_TRUNCATED] 页面内容共 {total_chars} 字符，"
+                (f'\n\n[OUTPUT_TRUNCATED] Page has {total_chars} characters; showing the first {max_length}.\nFull content saved to: {overflow_path}\nUse read_file(path="{overflow_path}", offset=1, limit=300) to read the full content, or narrow the query with browser_get_content(selector="...").' if runtime_english() else f"\n\n[OUTPUT_TRUNCATED] 页面内容共 {total_chars} 字符，"
                 f"已显示前 {max_length} 字符。\n"
                 f"完整内容已保存到: {overflow_path}\n"
                 f'使用 read_file(path="{overflow_path}", offset=1, limit=300) '
                 f"查看完整内容。\n"
-                f'也可以用 browser_get_content(selector="...") 缩小查询范围。'
+                f'也可以用 browser_get_content(selector="...") 缩小查询范围。')
             )
 
         return output
@@ -638,13 +639,13 @@ class BrowserHandler:
         question = params.get("question", "")
 
         if not path_str:
-            return "❌ view_image 缺少必要参数 'path'。"
+            return ("❌ view_image requires 'path'." if runtime_english() else "❌ view_image 缺少必要参数 'path'。")
 
         # HTTP(S) URL → 下载到临时文件后按本地文件处理
         if path_str.startswith(("http://", "https://")):
             loaded = await self._download_and_load_image(path_str)
             if loaded is None:
-                return f"❌ 无法读取图片: {path_str}（文件不存在或格式不支持）"
+                return (f'❌ Unable to read image: {path_str} (file missing or unsupported format)' if runtime_english() else f"❌ 无法读取图片: {path_str}（文件不存在或格式不支持）")
             b64_data, media_type, w, h = loaded
             return await self._build_view_image_result(
                 path_str,
@@ -657,19 +658,19 @@ class BrowserHandler:
 
         p = Path(path_str)
         if not p.is_file():
-            return f"❌ 无法读取图片: {path_str}（文件不存在）"
+            return (f'❌ Unable to read image: {path_str} (file missing)' if runtime_english() else f"❌ 无法读取图片: {path_str}（文件不存在）")
         if p.suffix.lower() not in _IMAGE_EXTENSIONS:
             return (
-                f"❌ 不支持的图片格式: {p.suffix}\n"
-                f"支持的格式: {', '.join(sorted(_IMAGE_EXTENSIONS))}"
+                (f"❌ Unsupported image format: {p.suffix}\nSupported formats: {', '.join(sorted(_IMAGE_EXTENSIONS))}" if runtime_english() else f"❌ 不支持的图片格式: {p.suffix}\n"
+                f"支持的格式: {', '.join(sorted(_IMAGE_EXTENSIONS))}")
             )
         loaded = self._load_image_as_base64(path_str)
         if loaded is None:
             return (
-                f"❌ 图片过大无法嵌入上下文: {path_str}\n"
+                (f'❌ Image too large to embed in context: {path_str}\nFile size: {p.stat().st_size / 1024:.0f}KB. Install Pillow (pip install Pillow) to enable automatic compression, or use a smaller image.' if runtime_english() else f"❌ 图片过大无法嵌入上下文: {path_str}\n"
                 f"文件大小: {p.stat().st_size / 1024:.0f}KB。"
                 f"请安装 Pillow (pip install Pillow) 以启用自动压缩，"
-                f"或使用更小的图片。"
+                f"或使用更小的图片。")
             )
 
         b64_data, media_type, w, h = loaded
@@ -694,18 +695,18 @@ class BrowserHandler:
         """根据模型 vision 能力构建 view_image 结果。"""
         if self._model_supports_vision():
             content: list[dict] = [
-                {"type": "text", "text": f"✅ 已加载图片: {path_str} ({w}x{h})"},
+                {"type": "text", "text": (f'✅ Image loaded: {path_str} ({w}x{h})' if runtime_english() else f"✅ 已加载图片: {path_str} ({w}x{h})")},
                 {
                     "type": "image_url",
                     "image_url": {"url": f"data:{media_type};base64,{b64_data}"},
                 },
             ]
             if question:
-                content.append({"type": "text", "text": f"请回答: {question}"})
+                content.append({"type": "text", "text": (f'Please answer: {question}' if runtime_english() else f"请回答: {question}")})
             return content
 
         description = await self._describe_image_with_vl(b64_data, media_type, question)
-        return f"✅ 图片: {path_str} ({w}x{h})\n\n{description}"
+        return (f'✅ Image: {path_str} ({w}x{h})\n\n{description}' if runtime_english() else f"✅ 图片: {path_str} ({w}x{h})\n\n{description}")
 
     @staticmethod
     def _is_unhelpful_vision_text(text: str) -> bool:
@@ -810,7 +811,7 @@ class BrowserHandler:
             from ...llm.client import get_default_client
             from ...llm.types import ImageBlock, ImageContent, Message, TextBlock
 
-            prompt = question or "请描述这张图片的内容，包括关键元素、文字、布局等。"
+            prompt = question or ('Describe this image, including key elements, text and layout.' if runtime_english() else "请描述这张图片的内容，包括关键元素、文字、布局等。")
             messages = [
                 Message(
                     role="user",
@@ -864,9 +865,9 @@ class BrowserHandler:
             {
                 "type": "text",
                 "text": (
-                    f"✅ 截图已保存: {saved_to} ({w}x{h})\n"
+                    (f'✅ Screenshot saved: {saved_to} ({w}x{h})\nPage: {page_title}\nURL: {page_url}\nHint: use deliver_artifacts to deliver the screenshot to the user.' if runtime_english() else f"✅ 截图已保存: {saved_to} ({w}x{h})\n"
                     f"页面: {page_title}\nURL: {page_url}\n"
-                    f"提示: 如需将截图交付给用户，请使用 deliver_artifacts 工具"
+                    f"提示: 如需将截图交付给用户，请使用 deliver_artifacts 工具")
                 ),
             },
             {

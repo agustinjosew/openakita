@@ -17,6 +17,7 @@
 # 详见 docs/policy_v2_research.md §4.21
 """
 
+from openakita.localization import runtime_english
 import json
 import logging
 import os
@@ -247,13 +248,13 @@ class ConfigHandler:
                 return self._extensions(params)
             else:
                 return (
-                    f"未知的 action: {action}。支持: discover, get, set, "
+                    (f'Unknown action: {action}. Supported: discover, get, set, add_endpoint, remove_endpoint, toggle_endpoint, select_endpoint, test_endpoint, set_ui, manage_provider, extensions' if runtime_english() else f"未知的 action: {action}。支持: discover, get, set, "
                     "add_endpoint, remove_endpoint, toggle_endpoint, select_endpoint, "
-                    "test_endpoint, set_ui, manage_provider, extensions"
+                    "test_endpoint, set_ui, manage_provider, extensions")
                 )
         except Exception as e:
             logger.error(f"[ConfigHandler] action={action} failed: {e}", exc_info=True)
-            return f"配置操作失败: {type(e).__name__}: {e}"
+            return (f'Configuration operation failed: {type(e).__name__}: {e}' if runtime_english() else f"配置操作失败: {type(e).__name__}: {e}")
 
     # ------------------------------------------------------------------
     # discover: 内省 Settings 动态发现可配置项
@@ -307,25 +308,25 @@ class ConfigHandler:
 
         if not grouped:
             if category_filter:
-                return f'未找到分类 "{category_filter}" 的配置项。调用 action=discover 不带 category 可查看所有分类。'
-            return "未发现可配置项。"
+                return (f'No configuration items found in category "{category_filter}". Call action=discover without category to list all categories.' if runtime_english() else f'未找到分类 "{category_filter}" 的配置项。调用 action=discover 不带 category 可查看所有分类。')
+            return ('No configurable items found.' if runtime_english() else "未发现可配置项。")
 
         lines = [
-            f"## 可配置项（共 {sum(len(v) for v in grouped.values())} 项，{len(grouped)} 个分类）\n"
+            (f'## Configurable items ({sum((len(v) for v in grouped.values()))} items, {len(grouped)} categories)\n' if runtime_english() else f"## 可配置项（共 {sum(len(v) for v in grouped.values())} 项，{len(grouped)} 个分类）\n")
         ]
         for cat in sorted(grouped.keys()):
             items = grouped[cat]
             modified_count = sum(1 for it in items if it["is_modified"])
-            lines.append(f"### {cat} ({len(items)} 项, {modified_count} 项已修改)")
+            lines.append((f'### {cat} ({len(items)} items, {modified_count} modified)' if runtime_english() else f"### {cat} ({len(items)} 项, {modified_count} 项已修改)"))
             for it in items:
-                mark = "**[已修改]** " if it["is_modified"] else ""
-                restart_mark = " ⚠️需重启" if it["needs_restart"] else ""
+                mark = ('**[Modified]** ' if runtime_english() else "**[已修改]** ") if it["is_modified"] else ""
+                restart_mark = (' ⚠️ Restart required' if runtime_english() else " ⚠️需重启") if it["needs_restart"] else ""
                 sensitive_mark = " 🔒" if it["is_sensitive"] else ""
                 lines.append(
                     f"- `{it['env_name']}` ({it['type']}): {it['description']}"
                     f"{sensitive_mark}{restart_mark}"
                 )
-                lines.append(f"  当前: {mark}{it['current']}  |  默认: {it['default']}")
+                lines.append((f"  Current: {mark}{it['current']}  |  Default: {it['default']}" if runtime_english() else f"  当前: {mark}{it['current']}  |  默认: {it['default']}"))
             lines.append("")
 
         return "\n".join(lines)
@@ -343,11 +344,11 @@ class ConfigHandler:
 
         # 如果指定了 keys，直接查询
         if keys_filter:
-            parts.append("## 指定配置项\n")
+            parts.append(('## Requested configuration items\n' if runtime_english() else "## 指定配置项\n"))
             for key in keys_filter:
                 field_name = key.lower()
                 if field_name not in Settings.model_fields:
-                    parts.append(f"- `{key}`: ❌ 不存在")
+                    parts.append((f'- `{key}`: ❌ Not found' if runtime_english() else f"- `{key}`: ❌ 不存在"))
                     continue
                 val = getattr(settings, field_name, None)
                 if _is_sensitive(field_name) and val:
@@ -376,10 +377,10 @@ class ConfigHandler:
                 grouped.setdefault("LLM/端点", []).extend(ep_lines)
 
         if not grouped:
-            return "未找到匹配的配置项。"
+            return ('No matching configuration items found.' if runtime_english() else "未找到匹配的配置项。")
 
         parts.append(
-            "## 当前配置" + (f" (分类: {category_filter})" if category_filter else "") + "\n"
+            ('## Current configuration' if runtime_english() else "## 当前配置") + ((f' (Category: {category_filter})' if runtime_english() else f" (分类: {category_filter})") if category_filter else "") + "\n"
         )
         for cat in sorted(grouped.keys()):
             parts.append(f"### {cat}")
@@ -395,7 +396,7 @@ class ConfigHandler:
 
             endpoints, compiler_eps, stt_eps, _ = load_endpoints_config()
         except Exception:
-            return ["- ⚠️ 无法读取端点配置"]
+            return [('- ⚠️ Unable to read endpoint configuration' if runtime_english() else "- ⚠️ 无法读取端点配置")]
 
         lines = []
         for _i, ep in enumerate(endpoints, 1):
@@ -409,11 +410,11 @@ class ConfigHandler:
             )
 
         if compiler_eps:
-            lines.append(f"- Compiler 端点: {len(compiler_eps)} 个")
+            lines.append((f'- Compiler endpoints: {len(compiler_eps)}' if runtime_english() else f"- Compiler 端点: {len(compiler_eps)} 个"))
         if stt_eps:
-            lines.append(f"- STT 端点: {len(stt_eps)} 个")
+            lines.append((f'- STT endpoints: {len(stt_eps)}' if runtime_english() else f"- STT 端点: {len(stt_eps)} 个"))
         if not endpoints:
-            lines.append("- (无端点)")
+            lines.append(('- (No endpoints)' if runtime_english() else "- (无端点)"))
         return lines
 
     # ------------------------------------------------------------------
@@ -424,7 +425,7 @@ class ConfigHandler:
 
         updates = params.get("updates")
         if not updates or not isinstance(updates, dict):
-            return '❌ updates 参数缺失或格式错误，应为 {"KEY": "value"} 字典'
+            return ('❌ updates is missing or invalid; expected a {"KEY": "value"} dictionary' if runtime_english() else '❌ updates 参数缺失或格式错误，应为 {"KEY": "value"} 字典')
 
         project_root = Path(settings.project_root)
         env_path = project_root / ".env"
@@ -444,11 +445,11 @@ class ConfigHandler:
             field_name = env_key.lower()
 
             if field_name in _READONLY_FIELDS:
-                errors.append(f"`{env_key}`: 只读字段，不允许修改")
+                errors.append((f'`{env_key}`: Read-only field; updates not allowed' if runtime_english() else f"`{env_key}`: 只读字段，不允许修改"))
                 continue
 
             if field_name not in Settings.model_fields:
-                errors.append(f"`{env_key}`: 未知配置项。可用 action=discover 查看可配置项")
+                errors.append((f'`{env_key}`: Unknown setting. Use action=discover to list configurable items.' if runtime_english() else f"`{env_key}`: 未知配置项。可用 action=discover 查看可配置项"))
                 continue
 
             field_info = Settings.model_fields[field_name]
@@ -484,7 +485,7 @@ class ConfigHandler:
         if errors:
             error_lines = "\n".join(f"  {e}" for e in errors)
             if not changes:
-                return f"❌ 所有修改都被拒绝:\n{error_lines}"
+                return (f'❌ All changes rejected:\n{error_lines}' if runtime_english() else f"❌ 所有修改都被拒绝:\n{error_lines}")
 
         env_delete_keys = {key for key, value in env_entries.items() if value == ""}
         env_write_entries = {key: value for key, value in env_entries.items() if value != ""}
@@ -503,8 +504,8 @@ class ConfigHandler:
         except Exception as exc:
             logger.warning("[ConfigHandler] configuration transaction failed: %s", exc)
             if persist_dirty:
-                return f"❌ 配置保存失败，设置已回滚: {exc}"
-            return f"❌ .env 配置应用失败，已回滚: {exc}"
+                return (f'❌ Configuration save failed; settings rolled back: {exc}' if runtime_english() else f"❌ 配置保存失败，设置已回滚: {exc}")
+            return (f'❌ Failed to apply .env configuration; rolled back: {exc}' if runtime_english() else f"❌ .env 配置应用失败，已回滚: {exc}")
 
         logger.info(
             "[ConfigHandler] set: updated %d .env entries, reloaded fields: %s",
@@ -521,41 +522,48 @@ class ConfigHandler:
                 apply_persona_runtime(self.agent, settings.persona_name)
             except Exception as e:
                 logger.warning(f"[ConfigHandler] persona runtime sync failed: {e}")
-                runtime_warnings.append(f"人格运行时刷新失败，将在下次重载时生效: {e}")
+                runtime_warnings.append((f'Failed to refresh persona runtime; will take effect on next reload: {e}' if runtime_english() else f"人格运行时刷新失败，将在下次重载时生效: {e}"))
 
         # 构建响应
-        result_lines = ["✅ 配置已更新:\n"] + changes
+        result_lines = [('✅ Configuration updated:\n' if runtime_english() else "✅ 配置已更新:\n")] + changes
 
         if errors:
-            result_lines.append("\n⚠️ 部分字段被拒绝:")
+            result_lines.append(('\n⚠️ Some fields were rejected:' if runtime_english() else "\n⚠️ 部分字段被拒绝:"))
             result_lines.extend(f"  {e}" for e in errors)
 
         if runtime_warnings:
-            result_lines.append("\n⚠️ 配置已保存，但运行时未完全刷新:")
+            result_lines.append(('\n⚠️ Configuration saved, but runtime refresh was incomplete:' if runtime_english() else "\n⚠️ 配置已保存，但运行时未完全刷新:"))
             result_lines.extend(f"  {warning}" for warning in runtime_warnings)
 
         if restart_needed:
-            result_lines.append(f"\n⚠️ 以下字段需要重启服务才能生效: {', '.join(restart_needed)}")
+            result_lines.append((f"\n⚠️ These fields require a service restart: {', '.join(restart_needed)}" if runtime_english() else f"\n⚠️ 以下字段需要重启服务才能生效: {', '.join(restart_needed)}"))
 
         return "\n".join(result_lines)
 
     _INT_CONSTRAINTS: dict[str, tuple[int | None, int | None, str]] = {
-        "max_iterations": (15, 10000, "最大迭代次数范围 15~10000，推荐 100~300"),
-        "progress_timeout_seconds": (0, None, "无进展超时可设 0=禁用；非 0 时建议至少 60 秒"),
-        "tool_max_parallel": (1, 32, "并行工具数范围 1~32"),
+        "max_iterations": (15, 10000, '最大迭代次数范围 15~10000，推荐 100~300'),
+        "progress_timeout_seconds": (0, None, '无进展超时可设 0=禁用；非 0 时建议至少 60 秒'),
+        "tool_max_parallel": (1, 32, '并行工具数范围 1~32'),
+    }
+
+    _INT_CONSTRAINTS_EN: dict[str, tuple[int | None, int | None, str]] = {
+        "max_iterations": (15, 10000, 'Maximum iterations range: 15–10000; recommended 100–300.'),
+        "progress_timeout_seconds": (0, None, 'Progress timeout: 0 disables it; nonzero values should be at least 60 seconds.'),
+        "tool_max_parallel": (1, 32, 'Parallel tools range: 1–32.'),
     }
 
     def _check_int_constraints(self, field_name: str, value: int) -> str | None:
-        spec = self._INT_CONSTRAINTS.get(field_name)
+        constraints = self._INT_CONSTRAINTS_EN if runtime_english() else self._INT_CONSTRAINTS
+        spec = constraints.get(field_name)
         if not spec:
             return None
         lo, hi, msg = spec
         if field_name == "progress_timeout_seconds" and 0 < value < 60:
-            return f"值 {value} 过小。{msg}"
+            return (f'Value {value} is too small. {msg}' if runtime_english() else f"值 {value} 过小。{msg}")
         if lo is not None and value < lo:
-            return f"值 {value} 过小。{msg}"
+            return (f'Value {value} is too small. {msg}' if runtime_english() else f"值 {value} 过小。{msg}")
         if hi is not None and value > hi:
-            return f"值 {value} 过大。{msg}"
+            return (f'Value {value} is too large. {msg}' if runtime_english() else f"值 {value} 过大。{msg}")
         return None
 
     def _validate_value(
@@ -573,7 +581,7 @@ class ConfigHandler:
             try:
                 v = int(value)
             except (ValueError, TypeError):
-                return None, f"需要整数，但收到: {value}"
+                return None, (f'Expected an integer, got: {value}' if runtime_english() else f"需要整数，但收到: {value}")
             constraint_err = self._check_int_constraints(field_name, v)
             if constraint_err:
                 return None, constraint_err
@@ -588,17 +596,17 @@ class ConfigHandler:
                 return True, None
             elif s in ("false", "0", "no", "off"):
                 return False, None
-            return None, f"需要布尔值 (true/false)，但收到: {value}"
+            return None, (f'Expected a boolean (true/false), got: {value}' if runtime_english() else f"需要布尔值 (true/false)，但收到: {value}")
 
         # 处理 list (如 thinking_keywords)
         if hasattr(annotation, "__origin__") and annotation.__origin__ is list:
             if isinstance(value, list):
                 return value, None
-            return None, f"需要列表类型，但收到: {type(value).__name__}"
+            return None, (f'Expected a list, got: {type(value).__name__}' if runtime_english() else f"需要列表类型，但收到: {type(value).__name__}")
 
         # 处理 Path
         if annotation is Path:
-            return None, "路径类型不允许通过聊天修改"
+            return None, ('Path settings cannot be changed through chat.' if runtime_english() else "路径类型不允许通过聊天修改")
 
         return str(value), None
 
@@ -608,13 +616,13 @@ class ConfigHandler:
     async def _add_endpoint(self, params: dict) -> str:
         endpoint_data = params.get("endpoint")
         if not endpoint_data or not isinstance(endpoint_data, dict):
-            return "❌ 缺少 endpoint 参数"
+            return ('❌ Missing endpoint parameter' if runtime_english() else "❌ 缺少 endpoint 参数")
 
         name = endpoint_data.get("name", "").strip()
         provider = endpoint_data.get("provider", "").strip()
         model = endpoint_data.get("model", "").strip()
         if not name or not provider or not model:
-            return "❌ endpoint 必须包含 name, provider, model"
+            return ('❌ endpoint must contain name, provider, model' if runtime_english() else "❌ endpoint 必须包含 name, provider, model")
 
         target = (params.get("target") or "main").strip()
 
@@ -632,7 +640,7 @@ class ConfigHandler:
         if not api_type:
             api_type = "openai"
         if not base_url:
-            return f"❌ 无法推断 {provider} 的 API 地址，请手动提供 base_url"
+            return (f'❌ Cannot infer the API URL for {provider}. Supply base_url manually.' if runtime_english() else f"❌ 无法推断 {provider} 的 API 地址，请手动提供 base_url")
 
         api_key = endpoint_data.get("api_key", "").strip()
 
@@ -676,11 +684,11 @@ class ConfigHandler:
             ep_dict["context_window"] = int(validation["context_window"])
         if validation["disable"]:
             validation_note = (
-                "\n- 预检: 发现授权/额度可能有问题，已按你的配置保留启用；"
-                "如果聊天不可用，请检查 API Key、模型权限或账户余额。"
+                ('\n- Preflight: Potential authorization or quota issue. The endpoint remains enabled as configured. If chat fails, check API key, model permissions or account balance.' if runtime_english() else "\n- 预检: 发现授权/额度可能有问题，已按你的配置保留启用；"
+                "如果聊天不可用，请检查 API Key、模型权限或账户余额。")
             )
         elif validation["message"]:
-            validation_note = f"\n- 预检: {validation['message']}"
+            validation_note = (f"\n- Preflight: {validation['message']}" if runtime_english() else f"\n- 预检: {validation['message']}")
 
         from ...config import settings
         from ...llm.config import get_default_config_path
@@ -699,13 +707,13 @@ class ConfigHandler:
         reload_info = self._reload_llm_client()
 
         api_key_env = result.get("api_key_env", "")
-        key_info = f"API Key 已存入 .env ({api_key_env})" if api_key_env else "未配置 API Key"
+        key_info = (f'API key stored in .env ({api_key_env})' if runtime_english() else f"API Key 已存入 .env ({api_key_env})") if api_key_env else ('API key not configured' if runtime_english() else "未配置 API Key")
         context_note = ""
         if ep_dict.get("context_window"):
-            context_note = f"\n- 上下文窗口: {ep_dict['context_window']} tokens"
+            context_note = (f"\n- Context window: {ep_dict['context_window']} tokens" if runtime_english() else f"\n- 上下文窗口: {ep_dict['context_window']} tokens")
 
         return (
-            f"✅ 已添加 LLM 端点:\n"
+            (f"✅ Added LLM endpoint:\n- Name: {name}\n- Provider: {provider} | Protocol: {api_type}\n- API URL: {base_url}\n- Model: {model} | Priority: {ep_dict['priority']}\n- {key_info}\n- Target: {target}\n- Status: {('禁用（待修复配置）' if result.get('enabled') is False else '启用')}{context_note}{validation_note}\n- {reload_info}" if runtime_english() else f"✅ 已添加 LLM 端点:\n"
             f"- 名称: {name}\n"
             f"- 服务商: {provider} | 协议: {api_type}\n"
             f"- API 地址: {base_url}\n"
@@ -715,7 +723,7 @@ class ConfigHandler:
             f"- 状态: {'禁用（待修复配置）' if result.get('enabled') is False else '启用'}"
             f"{context_note}"
             f"{validation_note}\n"
-            f"- {reload_info}"
+            f"- {reload_info}")
         )
 
     # ------------------------------------------------------------------
@@ -724,7 +732,7 @@ class ConfigHandler:
     def _remove_endpoint(self, params: dict) -> str:
         endpoint_name = (params.get("endpoint_name") or "").strip()
         if not endpoint_name:
-            return "❌ 缺少 endpoint_name 参数"
+            return ('❌ Missing endpoint_name parameter' if runtime_english() else "❌ 缺少 endpoint_name 参数")
 
         target = (params.get("target") or "main").strip()
 
@@ -740,16 +748,16 @@ class ConfigHandler:
 
         if removed is None:
             all_eps = mgr.list_endpoints(endpoint_type)
-            available = ", ".join(e.get("name", "") for e in all_eps) or "(无)"
-            return f'❌ 未找到端点 "{endpoint_name}"。当前 {target} 端点: {available}'
+            available = ", ".join(e.get("name", "") for e in all_eps) or ('(none)' if runtime_english() else "(无)")
+            return (f'❌ Endpoint "{endpoint_name}" not found. Current {target} endpoints: {available}' if runtime_english() else f'❌ 未找到端点 "{endpoint_name}"。当前 {target} 端点: {available}')
 
         reload_info = self._reload_llm_client()
-        return f'✅ 已删除端点 "{endpoint_name}" ({target})。{reload_info}'
+        return (f'✅ Deleted endpoint "{endpoint_name}" ({target}). {reload_info}' if runtime_english() else f'✅ 已删除端点 "{endpoint_name}" ({target})。{reload_info}')
 
     def _toggle_endpoint(self, params: dict) -> str:
         endpoint_name = (params.get("endpoint_name") or "").strip()
         if not endpoint_name:
-            return "❌ 缺少 endpoint_name 参数"
+            return ('❌ Missing endpoint_name parameter' if runtime_english() else "❌ 缺少 endpoint_name 参数")
 
         target = (params.get("target") or "main").strip()
         endpoint_type_map = {"compiler": "compiler_endpoints", "stt": "stt_endpoints"}
@@ -766,8 +774,8 @@ class ConfigHandler:
             return f"❌ {e}"
 
         reload_info = self._reload_llm_client()
-        state = "启用" if updated.get("enabled", True) else "停用"
-        return f'✅ 已{state}端点 "{endpoint_name}" ({target})。{reload_info}'
+        state = ('enabled' if runtime_english() else "启用") if updated.get("enabled", True) else ('disabled' if runtime_english() else "停用")
+        return (f'✅ Endpoint {state}: "{endpoint_name}" ({target}). {reload_info}' if runtime_english() else f'✅ 已{state}端点 "{endpoint_name}" ({target})。{reload_info}')
 
     def _resolve_current_conversation_id(self, params: dict) -> str | None:
         """Resolve the conversation key used by LLM endpoint overrides."""
@@ -803,7 +811,7 @@ class ConfigHandler:
             names = [ep.name for ep in endpoints if getattr(ep, "enabled", True)]
         except Exception:
             names = []
-        return ", ".join(names) or "(无)"
+        return ", ".join(names) or ('(none)' if runtime_english() else "(无)")
 
     def _select_endpoint(self, params: dict) -> str:
         """Select a main LLM endpoint for the current conversation.
@@ -815,27 +823,27 @@ class ConfigHandler:
         raw_name = str(params.get("endpoint_name") or "").strip()
         if not raw_name:
             available = self._available_main_endpoint_names()
-            return f"❌ 缺少 endpoint_name 参数。可用主端点: {available}"
+            return (f'❌ Missing endpoint_name parameter. Available primary endpoints: {available}' if runtime_english() else f"❌ 缺少 endpoint_name 参数。可用主端点: {available}")
 
         brain = getattr(self.agent, "brain", None)
         if brain is None:
-            return "❌ 当前 Agent 未初始化模型管理能力，无法切换端点"
+            return ('❌ Model management is not initialized for this agent; cannot switch endpoints.' if runtime_english() else "❌ 当前 Agent 未初始化模型管理能力，无法切换端点")
 
         conversation_id = self._resolve_current_conversation_id(params)
 
         if raw_name.lower() in {"auto", "default", "默认", "自动"}:
             restore = getattr(brain, "restore_default_model", None)
             if not callable(restore):
-                return "❌ 当前模型客户端不支持恢复默认端点"
+                return ('❌ Current model client does not support restoring the default endpoint.' if runtime_english() else "❌ 当前模型客户端不支持恢复默认端点")
             ok, msg = restore(conversation_id=conversation_id)
             if ok:
-                scope = "当前会话" if conversation_id else "全局临时设置"
-                return f"✅ 已恢复默认模型（{scope}）。{msg}"
+                scope = ('current session' if runtime_english() else "当前会话") if conversation_id else ('temporary global setting' if runtime_english() else "全局临时设置")
+                return (f'✅ Restored default model ({scope}). {msg}' if runtime_english() else f"✅ 已恢复默认模型（{scope}）。{msg}")
             return f"ℹ️ {msg}"
 
         switch = getattr(brain, "switch_model", None)
         if not callable(switch):
-            return "❌ 当前模型客户端不支持切换端点"
+            return ('❌ Current model client does not support endpoint switching.' if runtime_english() else "❌ 当前模型客户端不支持切换端点")
 
         ok, msg = switch(
             raw_name,
@@ -845,10 +853,10 @@ class ConfigHandler:
         )
         if not ok:
             available = self._available_main_endpoint_names()
-            return f'❌ 无法切换到端点 "{raw_name}": {msg}\n可用主端点: {available}'
+            return (f'❌ Cannot switch to endpoint "{raw_name}": {msg}\nAvailable primary endpoints: {available}' if runtime_english() else f'❌ 无法切换到端点 "{raw_name}": {msg}\n可用主端点: {available}')
 
-        scope = "当前会话" if conversation_id else "全局临时设置"
-        return f'✅ 已切换到端点 "{raw_name}"（{scope}，临时生效）。{msg}'
+        scope = ('current session' if runtime_english() else "当前会话") if conversation_id else ('temporary global setting' if runtime_english() else "全局临时设置")
+        return (f'✅ Switched to endpoint "{raw_name}" ({scope}, temporary). {msg}' if runtime_english() else f'✅ 已切换到端点 "{raw_name}"（{scope}，临时生效）。{msg}')
 
     # ------------------------------------------------------------------
     # test_endpoint: 测试连通性
@@ -856,7 +864,7 @@ class ConfigHandler:
     async def _test_endpoint(self, params: dict) -> str:
         endpoint_name = (params.get("endpoint_name") or "").strip()
         if not endpoint_name:
-            return "❌ 缺少 endpoint_name 参数"
+            return ('❌ Missing endpoint_name parameter' if runtime_english() else "❌ 缺少 endpoint_name 参数")
 
         from ...llm.config import load_endpoints_config
 
@@ -870,14 +878,14 @@ class ConfigHandler:
                 break
 
         if not target_ep:
-            available = ", ".join(ep.name for ep in all_eps) or "(无)"
-            return f'❌ 未找到端点 "{endpoint_name}"。可用端点: {available}'
+            available = ", ".join(ep.name for ep in all_eps) or ('(none)' if runtime_english() else "(无)")
+            return (f'❌ Endpoint "{endpoint_name}" not found. Available endpoints: {available}' if runtime_english() else f'❌ 未找到端点 "{endpoint_name}"。可用端点: {available}')
 
         api_key = target_ep.get_api_key()
         if not api_key:
             return (
-                f'❌ 端点 "{endpoint_name}" 未配置 API Key。\n'
-                f"请设置环境变量 {target_ep.api_key_env or '(未指定)'} 或在端点配置中提供 api_key。"
+                (f'''❌ Endpoint "{endpoint_name}" has no API key configured.\nSet environment variable {target_ep.api_key_env or '(未指定)'} or supply api_key in the endpoint configuration.''' if runtime_english() else f'❌ 端点 "{endpoint_name}" 未配置 API Key。\n'
+                f"请设置环境变量 {target_ep.api_key_env or '(未指定)'} 或在端点配置中提供 api_key。")
             )
 
         import httpx
@@ -906,25 +914,25 @@ class ConfigHandler:
 
                 if resp.status_code < 400:
                     return (
-                        f'✅ 端点 "{endpoint_name}" 连通正常\n'
+                        (f'✅ Endpoint "{endpoint_name}" reachable\n- Status: {resp.status_code}\n- Latency: {elapsed_ms}ms\n- Provider: {target_ep.provider} | Model: {target_ep.model}' if runtime_english() else f'✅ 端点 "{endpoint_name}" 连通正常\n'
                         f"- 状态码: {resp.status_code}\n"
                         f"- 延迟: {elapsed_ms}ms\n"
-                        f"- 服务商: {target_ep.provider} | 模型: {target_ep.model}"
+                        f"- 服务商: {target_ep.provider} | 模型: {target_ep.model}")
                     )
                 else:
                     body_preview = (resp.text or "")[:300]
                     return (
-                        f'⚠️ 端点 "{endpoint_name}" 返回错误\n'
+                        (f'⚠️ Endpoint "{endpoint_name}" returned an error\n- Status: {resp.status_code}\n- Latency: {elapsed_ms}ms\n- Response: {body_preview}' if runtime_english() else f'⚠️ 端点 "{endpoint_name}" 返回错误\n'
                         f"- 状态码: {resp.status_code}\n"
                         f"- 延迟: {elapsed_ms}ms\n"
-                        f"- 响应: {body_preview}"
+                        f"- 响应: {body_preview}")
                     )
         except httpx.ConnectError as e:
-            return f'❌ 端点 "{endpoint_name}" 连接失败: 无法连接到 {target_ep.base_url}\n{e}'
+            return (f'❌ Endpoint "{endpoint_name}" connection failed: cannot connect to {target_ep.base_url}\n{e}' if runtime_english() else f'❌ 端点 "{endpoint_name}" 连接失败: 无法连接到 {target_ep.base_url}\n{e}')
         except httpx.TimeoutException:
-            return f'❌ 端点 "{endpoint_name}" 请求超时 (15s)'
+            return (f'❌ Endpoint "{endpoint_name}" request timed out (15s)' if runtime_english() else f'❌ 端点 "{endpoint_name}" 请求超时 (15s)')
         except Exception as e:
-            return f'❌ 端点 "{endpoint_name}" 测试失败: {type(e).__name__}: {e}'
+            return (f'❌ Endpoint "{endpoint_name}" test failed: {type(e).__name__}: {e}' if runtime_english() else f'❌ 端点 "{endpoint_name}" 测试失败: {type(e).__name__}: {e}')
 
     async def _probe_endpoint_before_enable(self, endpoint: dict, api_key: str) -> dict:
         """新增端点后的轻量预检。
@@ -968,13 +976,13 @@ class ConfigHandler:
         except httpx.TimeoutException:
             return {
                 "disable": False,
-                "message": "连通性预检超时，已保留启用状态，后续调用会自动故障切换。",
+                "message": ('Connectivity preflight timed out. Endpoint remains enabled; subsequent calls will fail over automatically.' if runtime_english() else "连通性预检超时，已保留启用状态，后续调用会自动故障切换。"),
                 "context_window": None,
             }
         except httpx.RequestError:
             return {
                 "disable": False,
-                "message": "暂时无法连接到该地址，已保留启用状态，后续调用会自动故障切换。",
+                "message": ('Address temporarily unreachable. Endpoint remains enabled; subsequent calls will fail over automatically.' if runtime_english() else "暂时无法连接到该地址，已保留启用状态，后续调用会自动故障切换。"),
                 "context_window": None,
             }
 
@@ -986,10 +994,10 @@ class ConfigHandler:
             if detected_ctx:
                 return {
                     "disable": False,
-                    "message": f"连通正常，已识别模型上下文约 {detected_ctx} tokens。",
+                    "message": (f'Connectivity OK; detected model context of approximately {detected_ctx} tokens.' if runtime_english() else f"连通正常，已识别模型上下文约 {detected_ctx} tokens。"),
                     "context_window": detected_ctx,
                 }
-            return {"disable": False, "message": "连通正常。", "context_window": None}
+            return {"disable": False, "message": ('Connectivity OK.' if runtime_english() else "连通正常。"), "context_window": None}
 
         body = (resp.text or "")[:1000]
         category = LLMProvider._classify_error(f"HTTP {resp.status_code}\n{body}")
@@ -997,7 +1005,7 @@ class ConfigHandler:
             return {"disable": True, "message": body[:240], "context_window": None}
         return {
             "disable": False,
-            "message": f"/models 返回 {resp.status_code}，可能是服务商不支持模型列表；已保留启用状态。",
+            "message": (f'/models returned {resp.status_code}; the provider may not support model listing. Endpoint remains enabled.' if runtime_english() else f"/models 返回 {resp.status_code}，可能是服务商不支持模型列表；已保留启用状态。"),
             "context_window": None,
         }
 
@@ -1083,7 +1091,7 @@ class ConfigHandler:
         language = (params.get("language") or "").strip()
 
         if not theme and not language:
-            return "❌ 请指定 theme 或 language 参数"
+            return ('❌ Specify theme or language' if runtime_english() else "❌ 请指定 theme 或 language 参数")
 
         changes: list[str] = []
         ui_pref: dict[str, str] = {}
@@ -1091,26 +1099,26 @@ class ConfigHandler:
         updates: dict[str, str] = {}
         if theme:
             if theme not in ("light", "dark", "system"):
-                return f"❌ theme 只支持 light/dark/system，收到: {theme}"
+                return (f'❌ theme supports only light/dark/system; received: {theme}' if runtime_english() else f"❌ theme 只支持 light/dark/system，收到: {theme}")
             updates["ui_theme"] = theme
             ui_pref["theme"] = theme
-            changes.append(f"- 主题: {theme}")
+            changes.append((f'- Theme: {theme}' if runtime_english() else f"- 主题: {theme}"))
 
         if language:
             if language not in ("zh", "en"):
-                return f"❌ language 只支持 zh/en，收到: {language}"
+                return (f'❌ language supports only zh/en; received: {language}' if runtime_english() else f"❌ language 只支持 zh/en，收到: {language}")
             updates["ui_language"] = language
             ui_pref["language"] = language
-            changes.append(f"- 语言: {language}")
+            changes.append((f'- Language: {language}' if runtime_english() else f"- 语言: {language}"))
 
         try:
             runtime_state.save_updates(**updates)
         except Exception as exc:
-            return f"❌ UI 偏好保存失败，设置已回滚: {exc}"
+            return (f'❌ Failed to save UI preferences; settings rolled back: {exc}' if runtime_english() else f"❌ UI 偏好保存失败，设置已回滚: {exc}")
 
         result = {
             "ok": True,
-            "message": "✅ UI 偏好已更新:\n" + "\n".join(changes),
+            "message": ('✅ UI preferences updated:\n' if runtime_english() else "✅ UI 偏好已更新:\n") + "\n".join(changes),
             "ui_preference": ui_pref,
         }
 
@@ -1118,7 +1126,7 @@ class ConfigHandler:
         session = getattr(self.agent, "_current_session", None)
         channel = getattr(session, "channel", None) if session else None
         if channel and channel != "desktop":
-            result["message"] += "\n\n注意: 此设置仅影响桌面客户端 (Desktop)，当前通道为 " + channel
+            result["message"] += ('\n\nNote: This setting affects only the desktop client (Desktop); current channel:' if runtime_english() else "\n\n注意: 此设置仅影响桌面客户端 (Desktop)，当前通道为 ") + channel
 
         return json.dumps(result, ensure_ascii=False)
 

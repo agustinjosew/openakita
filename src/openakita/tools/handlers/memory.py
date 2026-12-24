@@ -19,6 +19,7 @@
 # 详见 docs/policy_v2_research.md §4.21
 """
 
+from openakita.localization import runtime_english
 import json
 import logging
 import math
@@ -306,7 +307,7 @@ class MemoryHandler:
         # 1) explicit scope wins — model knows best when user is explicit
         if normalized_scope == "global":
             tags.append("explicit-global")
-            return "user", "", tags, "已按当前用户范围保存为跨会话长期记忆。"
+            return "user", "", tags, ('Saved as cross-session long-term memory scoped to the current user.' if runtime_english() else "已按当前用户范围保存为跨会话长期记忆。")
         if normalized_scope == "session":
             tags.append("explicit-session")
             if current_scope == "session" and current_owner:
@@ -317,7 +318,7 @@ class MemoryHandler:
         # 2) user explicitly asked for cross-session persistence in their msg
         if user_intent_hint and cls._USER_PERSIST_INTENT_RE.search(user_intent_hint):
             tags.append("user-requested-global")
-            return "user", "", tags, "已按当前用户范围保存为跨会话长期记忆。"
+            return "user", "", tags, ('Saved as cross-session long-term memory scoped to the current user.' if runtime_english() else "已按当前用户范围保存为跨会话长期记忆。")
 
         # 3) durable types default to global unless caller is in a tight session
         if mem_type in {"preference", "rule", "skill", "error", "experience"}:
@@ -337,13 +338,13 @@ class MemoryHandler:
                     current_scope,
                     current_owner,
                     tags,
-                    "这更像当前任务上下文，已仅保存在本会话，避免污染长期记忆。",
+                    ('This appears to be current task context and was saved only in this session to avoid polluting long-term memory.' if runtime_english() else "这更像当前任务上下文，已仅保存在本会话，避免污染长期记忆。"),
                 )
             return (
                 "user",
                 "",
                 tags,
-                "这更像一次性任务记录，已按低优先级短期记忆保存。",
+                ('This appears to be a one-time task record and was saved as low-priority short-term memory.' if runtime_english() else "这更像一次性任务记录，已按低优先级短期记忆保存。"),
             )
 
         # 6) default — keep within session, but make the downgrade message
@@ -354,8 +355,8 @@ class MemoryHandler:
                 current_scope,
                 current_owner,
                 tags,
-                "未识别为长期偏好，已先保存在当前会话。"
-                '如需跨会话持久化，请改传 scope="global" 重试。',
+                ('Not recognized as a long-term preference; saved in the current session. To persist across sessions, retry with scope="global".' if runtime_english() else "未识别为长期偏好，已先保存在当前会话。"
+                '如需跨会话持久化，请改传 scope="global" 重试。'),
             )
 
         return "user", "", tags, None
@@ -441,7 +442,7 @@ class MemoryHandler:
         self.agent = agent
         self._guide_injected: bool = False
         self._recent_add_contents: list[str] = []
-        self._search_cache: dict[tuple[str, str, str], str] = {}
+        self._search_cache: dict[tuple[str, str, str, bool], str] = {}
         # Hydrate _guide_injected from the persistent marker so AgentPool
         # eviction / process restart don't reinject the guide.
         self._guide_marker_path = self._compute_guide_marker_path()
@@ -540,34 +541,34 @@ class MemoryHandler:
             time_range = (
                 f"{since.strftime('%m-%d %H:%M')} → {until.strftime('%m-%d %H:%M')}"
                 if since
-                else "全部记录"
+                else ('all records' if runtime_english() else "全部记录")
             )
 
-            lines = ["✅ 记忆整理完成:"]
+            lines = [('✅ Memory organization completed:' if runtime_english() else "✅ 记忆整理完成:")]
             if result.get("unextracted_processed"):
-                lines.append(f"- 新提取: {result['unextracted_processed']} 条")
+                lines.append((f"- Newly extracted: {result['unextracted_processed']}" if runtime_english() else f"- 新提取: {result['unextracted_processed']} 条"))
             if result.get("duplicates_removed"):
-                lines.append(f"- 去重: {result['duplicates_removed']} 条")
+                lines.append((f"- Deduplicated: {result['duplicates_removed']}" if runtime_english() else f"- 去重: {result['duplicates_removed']} 条"))
             if result.get("memories_decayed"):
-                lines.append(f"- 衰减清理: {result['memories_decayed']} 条")
+                lines.append((f"- Decay cleanup: {result['memories_decayed']}" if runtime_english() else f"- 衰减清理: {result['memories_decayed']} 条"))
 
             review = result.get("llm_review", {})
             if review.get("deleted") or review.get("updated") or review.get("merged"):
                 lines.append(
-                    f"- LLM 审查: 删除 {review.get('deleted', 0)}, "
+                    (f"- LLM review: deleted {review.get('deleted', 0)}, updated {review.get('updated', 0)}, merged {review.get('merged', 0)}, retained {review.get('kept', 0)}" if runtime_english() else f"- LLM 审查: 删除 {review.get('deleted', 0)}, "
                     f"更新 {review.get('updated', 0)}, "
                     f"合并 {review.get('merged', 0)}, "
-                    f"保留 {review.get('kept', 0)}"
+                    f"保留 {review.get('kept', 0)}")
                 )
 
             if result.get("sessions_processed"):
-                lines.append(f"- 处理会话: {result['sessions_processed']}")
-            lines.append(f"- 时间范围: {time_range}")
+                lines.append((f"- Sessions processed: {result['sessions_processed']}" if runtime_english() else f"- 处理会话: {result['sessions_processed']}"))
+            lines.append((f'- Time range: {time_range}' if runtime_english() else f"- 时间范围: {time_range}"))
             return "\n".join(lines)
 
         except Exception as e:
             logger.error(f"Manual memory consolidation failed: {e}", exc_info=True)
-            return f"❌ 记忆整理失败: {e}"
+            return (f'❌ Memory organization failed: {e}' if runtime_english() else f"❌ 记忆整理失败: {e}")
 
     def _add_memory(self, params: dict) -> str:
         return self._visible_text(self._add_memory_structured(params))
@@ -578,7 +579,7 @@ class MemoryHandler:
 
         content = params["content"].strip()
         if not content:
-            return "未记录：记忆内容为空。"
+            return ('Not recorded: memory content is empty.' if runtime_english() else "未记录：记忆内容为空。")
         mem_type_str = params.get("type", "fact")
         importance = self._importance_value(params.get("importance", 0.5))
         explicit_scope_raw = params.get("scope")
@@ -612,7 +613,7 @@ class MemoryHandler:
 
         content_key = content.strip()[:100].lower()
         if content_key in self._recent_add_contents:
-            return "该内容已记录过，无需重复保存。"
+            return ('Content is already recorded; no need to save it again.' if runtime_english() else "该内容已记录过，无需重复保存。")
 
         try:
             store = self.agent.memory_manager.store
@@ -630,7 +631,7 @@ class MemoryHandler:
             )
             for hit in existing_hits:
                 if hit.content and content.strip()[:80].lower() in hit.content.lower():
-                    return "✅ 记忆已存在（FTS5 预检命中），无需重复记录。请继续执行其他任务。"
+                    return ('✅ Memory already exists (FTS5 precheck matched). No need to record again; continue other tasks.' if runtime_english() else "✅ 记忆已存在（FTS5 预检命中），无需重复记录。请继续执行其他任务。")
         except Exception:
             pass
 
@@ -650,7 +651,7 @@ class MemoryHandler:
                     profile_text = ""
                 core_fact = content.strip()[:60].lower()
                 if core_fact and profile_text and core_fact in profile_text:
-                    return "✅ 该信息已存在于用户画像中，无需重复添加记忆。"
+                    return ('✅ This information already exists in the user profile; no duplicate memory is needed.' if runtime_english() else "✅ 该信息已存在于用户画像中，无需重复添加记忆。")
         except Exception:
             pass
 
@@ -696,15 +697,15 @@ class MemoryHandler:
             if len(self._recent_add_contents) >= 50:
                 self._recent_add_contents.pop(0)
             self._recent_add_contents.append(content_key)
-            lines = [f"✅ 已记住: [{mem_type_str}] {content}", f"ID: {memory_id}"]
+            lines = [(f'✅ Remembered: [{mem_type_str}] {content}' if runtime_english() else f"✅ 已记住: [{mem_type_str}] {content}"), f"ID: {memory_id}"]
             if scope == "user":
-                lines.append("范围: 当前用户的跨会话长期记忆 (user)")
+                lines.append(("Scope: current user's cross-session long-term memory (user)" if runtime_english() else "范围: 当前用户的跨会话长期记忆 (user)"))
             elif scope == "global":
-                lines.append("范围: 跨会话长期记忆 (global)")
+                lines.append(('Scope: cross-session long-term memory (global)' if runtime_english() else "范围: 跨会话长期记忆 (global)"))
             else:
-                lines.append(f"范围: 仅当前会话 (session={scope_owner})")
+                lines.append((f'Scope: current session only (session={scope_owner})' if runtime_english() else f"范围: 仅当前会话 (session={scope_owner})"))
             if superseded:
-                lines.append(f"已替代旧记忆: {superseded} 条")
+                lines.append((f'Previous memories replaced: {superseded}' if runtime_english() else f"已替代旧记忆: {superseded} 条"))
             if scope_note:
                 lines.append(scope_note)
             return self._structured_memory_result(
@@ -717,7 +718,7 @@ class MemoryHandler:
                 superseded_count=int(superseded or 0),
             )
         else:
-            return "记忆已存在（语义相似），无需重复记录。"
+            return ('Memory already exists (semantic similarity); no need to record again.' if runtime_english() else "记忆已存在（语义相似），无需重复记录。")
 
     def _search_memory(self, params: dict) -> str:
         """搜索记忆
@@ -738,10 +739,10 @@ class MemoryHandler:
             or getattr(self.agent, "_current_session_id", "")
             or ""
         )
-        cache_key = (conversation_id, str(query).strip().lower(), str(type_filter or ""))
+        cache_key = (conversation_id, str(query).strip().lower(), str(type_filter or ""), runtime_english())
         cached = self._search_cache.get(cache_key)
         if cached is not None:
-            return cached + "\n\n（本轮重复查询，已复用缓存结果）"
+            return cached + ('\n\n(Repeated query in this turn; cached result reused)' if runtime_english() else "\n\n（本轮重复查询，已复用缓存结果）")
 
         # P1-5：在调用召回前显式打日志，记录"本次召回看的是哪个 (user, workspace) 范围"，
         # 与 manager.start_session 的 tenant 日志配合，可在事后从日志确认是否串了别的用户记忆。
@@ -780,11 +781,11 @@ class MemoryHandler:
                         ]
                         if cited:
                             mm.record_cited_memories(cited)
-                        output = f"找到 {len(candidates)} 条相关记忆:\n\n"
+                        output = (f'Found {len(candidates)} relevant memories:\n\n' if runtime_english() else f"找到 {len(candidates)} 条相关记忆:\n\n")
                         for c in candidates[:10]:
                             ep_hint = ""
                             if hasattr(c, "episode_id") and c.episode_id:
-                                ep_hint = f", 来源情节: {c.episode_id[:12]}"
+                                ep_hint = (f', source episode: {c.episode_id[:12]}' if runtime_english() else f", 来源情节: {c.episode_id[:12]}")
                             c_trunc, _ = _st(
                                 c.content or "", 400, save_full=False, label="mem_search"
                             )
@@ -810,13 +811,13 @@ class MemoryHandler:
                     )
                     cited = [{"id": m.id, "content": m.content[:200]} for m in memories]
                     mm.record_cited_memories(cited)
-                    output = f"找到 {len(memories)} 条相关记忆:\n\n"
+                    output = (f'Found {len(memories)} relevant memories:\n\n' if runtime_english() else f"找到 {len(memories)} 条相关记忆:\n\n")
                     for m in memories:
                         ep_hint = (
-                            f", 来源情节: {m.source_episode_id[:12]}" if m.source_episode_id else ""
+                            (f', source episode: {m.source_episode_id[:12]}' if runtime_english() else f", 来源情节: {m.source_episode_id[:12]}") if m.source_episode_id else ""
                         )
                         output += f"- [{m.type.value}] {m.content}\n"  # Memory content 完整保留
-                        output += f"  (重要性: {m.importance_score:.1f}, 引用: {m.access_count}{ep_hint})\n\n"
+                        output += (f'  (importance: {m.importance_score:.1f}, references: {m.access_count}{ep_hint})\n\n' if runtime_english() else f"  (重要性: {m.importance_score:.1f}, 引用: {m.access_count}{ep_hint})\n\n")
                     self._remember_search_result(cache_key, output)
                     return output
             except Exception as e:
@@ -846,25 +847,25 @@ class MemoryHandler:
         memories = [m for m in memories if not m.expires_at or m.expires_at >= now]
 
         if not memories:
-            output = f"未找到与 '{query}' 相关的记忆"
+            output = (f"No memory related to '{query}' found" if runtime_english() else f"未找到与 '{query}' 相关的记忆")
             self._remember_search_result(cache_key, output)
             return output
 
         cited = [{"id": m.id, "content": m.content[:200]} for m in memories]
         mm.record_cited_memories(cited)
 
-        output = f"找到 {len(memories)} 条相关记忆:\n\n"
+        output = (f'Found {len(memories)} relevant memories:\n\n' if runtime_english() else f"找到 {len(memories)} 条相关记忆:\n\n")
         for m in memories:
             ep_hint = (
-                f", 来源情节: {m.source_episode_id[:12]}" if m.source_episode_id else ""
+                (f', source episode: {m.source_episode_id[:12]}' if runtime_english() else f", 来源情节: {m.source_episode_id[:12]}") if m.source_episode_id else ""
             )  # episode ID 是固定长度
             output += f"- [{m.type.value}] {m.content}\n"
-            output += f"  (重要性: {m.importance_score:.1f}, 引用: {m.access_count}{ep_hint})\n\n"
+            output += (f'  (importance: {m.importance_score:.1f}, references: {m.access_count}{ep_hint})\n\n' if runtime_english() else f"  (重要性: {m.importance_score:.1f}, 引用: {m.access_count}{ep_hint})\n\n")
 
         self._remember_search_result(cache_key, output)
         return output
 
-    def _remember_search_result(self, key: tuple[str, str, str], value: str) -> None:
+    def _remember_search_result(self, key: tuple[str, str, str, bool], value: str) -> None:
         if len(self._search_cache) >= 64:
             oldest = next(iter(self._search_cache))
             self._search_cache.pop(oldest, None)
@@ -878,18 +879,18 @@ class MemoryHandler:
         owner_uid, owner_wsid = self._current_owner_pair()
         stats = self.agent.memory_manager.get_stats(user_id=owner_uid, workspace_id=owner_wsid)
 
-        output = f"""记忆系统统计:
+        output = (f"Memory system statistics:\n\n- Total memories: {stats['total']}\n- Today's sessions: {stats['sessions_today']}\n- Pending sessions: {stats['unprocessed_sessions']}\n\nBy type:\n" if runtime_english() else f"""记忆系统统计:
 
 - 总记忆数: {stats["total"]}
 - 今日会话: {stats["sessions_today"]}
 - 待处理会话: {stats["unprocessed_sessions"]}
 
 按类型:
-"""
+""")
         for type_name, count in stats.get("by_type", {}).items():
             output += f"  - {type_name}: {count}\n"
 
-        output += "\n按优先级:\n"
+        output += ('\nBy priority:\n' if runtime_english() else "\n按优先级:\n")
         for priority, count in stats.get("by_priority", {}).items():
             output += f"  - {priority}: {count}\n"
 
@@ -903,7 +904,7 @@ class MemoryHandler:
         mm = self.agent.memory_manager
         store = getattr(mm, "store", None)
         if not store:
-            return "记忆系统未初始化"
+            return ('Memory system not initialized' if runtime_english() else "记忆系统未初始化")
 
         # Phase 2b.5：把 episode 列表限制到当前 (user_id, workspace_id)。
         # 多用户 IM 部署下，原实现会把别人的任务也列给当前用户的 LLM —— 隐私泄漏。
@@ -917,22 +918,22 @@ class MemoryHandler:
             workspace_id=owner_workspace_id,
         )
         if not episodes:
-            return f"最近 {days} 天没有已完成的任务记录。"
+            return (f'No completed task records in the last {days} days.' if runtime_english() else f"最近 {days} 天没有已完成的任务记录。")
 
-        lines = [f"最近 {days} 天完成的任务（共 {len(episodes)} 条）：\n"]
+        lines = [(f'Tasks completed in the last {days} days ({len(episodes)} total):\n' if runtime_english() else f"最近 {days} 天完成的任务（共 {len(episodes)} 条）：\n")]
         for i, ep in enumerate(episodes, 1):
-            goal = ep.goal or "(未记录目标)"
+            goal = ep.goal or ('(Goal not recorded)' if runtime_english() else "(未记录目标)")
             outcome = ep.outcome or "completed"
             tool_names = coerce_tool_names(ep.tools_used)
-            tools = ", ".join(tool_names[:5]) if tool_names else "无工具调用"
+            tools = ", ".join(tool_names[:5]) if tool_names else ('No tool calls' if runtime_english() else "无工具调用")
             sa = ep.started_at
             started = sa.strftime("%Y-%m-%d %H:%M") if hasattr(sa, "strftime") else str(sa)[:16]
             mem_count = len(ep.linked_memory_ids) if ep.linked_memory_ids else 0
             lines.append(f"{i}. [{started}] {goal}  (id: {ep.id[:12]})")
-            mem_hint = f"关联记忆: {mem_count}条 | " if mem_count else ""
-            lines.append(f"   结果: {outcome} | {mem_hint}工具: {tools}")
+            mem_hint = (f'Linked memories: {mem_count} | ' if runtime_english() else f"关联记忆: {mem_count}条 | ") if mem_count else ""
+            lines.append((f'   Result: {outcome} | {mem_hint}Tools: {tools}' if runtime_english() else f"   结果: {outcome} | {mem_hint}工具: {tools}"))
             if ep.summary:
-                lines.append(f"   摘要: {ep.summary[:120]}")
+                lines.append((f'   Summary: {ep.summary[:120]}' if runtime_english() else f"   摘要: {ep.summary[:120]}"))
             lines.append("")
 
         return "\n".join(lines)
@@ -945,7 +946,7 @@ class MemoryHandler:
         """
         keyword = params.get("keyword", "").strip()
         if not keyword:
-            return "❌ 请提供搜索关键词"
+            return ('❌ Provide search keywords' if runtime_english() else "❌ 请提供搜索关键词")
 
         session_id_filter = params.get("session_id", "")
         max_results = params.get("max_results", 10)
@@ -1084,7 +1085,7 @@ class MemoryHandler:
                 )
 
         if not results:
-            return f"未找到包含 '{keyword}' 的对话记录（最近 {days_back} 天）"
+            return (f"No conversation records containing '{keyword}' (last {days_back} days)" if runtime_english() else f"未找到包含 '{keyword}' 的对话记录（最近 {days_back} 天）")
 
         return self._format_trace_results(results, keyword)
 
@@ -1151,12 +1152,12 @@ class MemoryHandler:
         episode_id = params.get("episode_id", "").strip()
 
         if not memory_id and not episode_id:
-            return "请提供 memory_id 或 episode_id 其中一个"
+            return ('Provide either memory_id or episode_id' if runtime_english() else "请提供 memory_id 或 episode_id 其中一个")
 
         mm = self.agent.memory_manager
         store = getattr(mm, "store", None)
         if not store:
-            return "记忆系统未初始化"
+            return ('Memory system not initialized' if runtime_english() else "记忆系统未初始化")
 
         if memory_id:
             return self._trace_from_memory(store, memory_id)
@@ -1167,50 +1168,50 @@ class MemoryHandler:
         """memory_id → source episode → conversation turns"""
         mem = store.get_semantic(memory_id)
         if not mem:
-            return f"未找到记忆 {memory_id}"
+            return (f'Memory {memory_id} not found' if runtime_english() else f"未找到记忆 {memory_id}")
 
         # Phase 2b.5 二次审计：trace_memory 是按显式 ID 直读的接口，没有 SQL
         # JOIN 过滤兜底。如果 LLM 通过其它泄漏面拿到了别人的 memory_id，这里
         # 必须做最后一道 owner 校验，否则就是单点穿透。
         if not self._memory_belongs_to_current_owner(mem):
-            return f"未找到记忆 {memory_id}"
+            return (f'Memory {memory_id} not found' if runtime_english() else f"未找到记忆 {memory_id}")
 
-        lines = ["## 记忆详情\n"]
+        lines = [('## Memory details\n' if runtime_english() else "## 记忆详情\n")]
         lines.append(f"- [{mem.type.value}] {mem.content}")
         lines.append(
-            f"  重要性: {mem.importance_score:.1f}, 引用: {mem.access_count}, 置信度: {mem.confidence:.1f}"
+            (f'  Importance: {mem.importance_score:.1f}, references: {mem.access_count}, confidence: {mem.confidence:.1f}' if runtime_english() else f"  重要性: {mem.importance_score:.1f}, 引用: {mem.access_count}, 置信度: {mem.confidence:.1f}")
         )
 
         ep_id = mem.source_episode_id
         if not ep_id:
-            lines.append("\n该记忆没有关联情节（可能是手动添加或早期提取的）。")
+            lines.append(('\nThis memory has no linked episode (possibly manually added or extracted earlier).' if runtime_english() else "\n该记忆没有关联情节（可能是手动添加或早期提取的）。"))
             return "\n".join(lines)
 
         ep = store.get_episode(ep_id)
         if not ep:
-            lines.append(f"\n关联情节 {ep_id} 已不存在。")
+            lines.append((f'\nLinked episode {ep_id} no longer exists.' if runtime_english() else f"\n关联情节 {ep_id} 已不存在。"))
             return "\n".join(lines)
 
         # 防御：source episode 必须和当前 owner 同租户。否则即便 mem 本身
         # 通过校验，关联的 episode 可能是历史误关联（极少见但理论可能）。
         if not self._episode_belongs_to_current_owner(store, ep):
-            lines.append(f"\n关联情节 {ep_id} 不在当前用户的可见范围内。")
+            lines.append((f"\nLinked episode {ep_id} is outside the current user's visibility scope." if runtime_english() else f"\n关联情节 {ep_id} 不在当前用户的可见范围内。"))
             return "\n".join(lines)
 
-        lines.append("\n## 来源情节\n")
-        lines.append(f"- 目标: {ep.goal or '(未记录)'}")
-        lines.append(f"- 结果: {ep.outcome}")
-        lines.append(f"- 摘要: {ep.summary[:200]}")
+        lines.append(('\n## Source episode\n' if runtime_english() else "\n## 来源情节\n"))
+        lines.append((f"- Goal: {ep.goal or '(未记录)'}" if runtime_english() else f"- 目标: {ep.goal or '(未记录)'}"))
+        lines.append((f'- Result: {ep.outcome}' if runtime_english() else f"- 结果: {ep.outcome}"))
+        lines.append((f'- Summary: {ep.summary[:200]}' if runtime_english() else f"- 摘要: {ep.summary[:200]}"))
         sa = ep.started_at
         started = sa.strftime("%Y-%m-%d %H:%M") if hasattr(sa, "strftime") else str(sa)[:16]
-        lines.append(f"- 时间: {started}")
+        lines.append((f'- Time: {started}' if runtime_english() else f"- 时间: {started}"))
         tool_names = coerce_tool_names(ep.tools_used)
         if tool_names:
-            lines.append(f"- 工具: {', '.join(tool_names[:8])}")
+            lines.append((f"- Tools: {', '.join(tool_names[:8])}" if runtime_english() else f"- 工具: {', '.join(tool_names[:8])}"))
 
         turns = store.get_session_turns(ep.session_id)
         if turns:
-            lines.append(f"\n## 相关对话（共 {len(turns)} 轮，显示前 6 轮）\n")
+            lines.append((f'\n## Related conversation ({len(turns)} turns, first 6 shown)\n' if runtime_english() else f"\n## 相关对话（共 {len(turns)} 轮，显示前 6 轮）\n"))
             for t in turns[:6]:
                 role = t.get("role", "?")
                 content = coerce_text(t.get("content"))[:200]
@@ -1220,7 +1221,7 @@ class MemoryHandler:
                     if isinstance(tc, list):
                         names = [c.get("name", "?") for c in tc if isinstance(c, dict)]
                         if names:
-                            lines.append(f"  → 工具调用: {', '.join(names)}")
+                            lines.append((f"  → Tool calls: {', '.join(names)}" if runtime_english() else f"  → 工具调用: {', '.join(names)}"))
                 lines.append("")
 
         return "\n".join(lines)
@@ -1229,25 +1230,25 @@ class MemoryHandler:
         """episode_id → linked memories + conversation turns"""
         ep = store.get_episode(episode_id)
         if not ep:
-            return f"未找到情节 {episode_id}"
+            return (f'Episode {episode_id} not found' if runtime_english() else f"未找到情节 {episode_id}")
 
         # Phase 2b.5 二次审计：见 _trace_from_memory 同款理由。
         if not self._episode_belongs_to_current_owner(store, ep):
-            return f"未找到情节 {episode_id}"
+            return (f'Episode {episode_id} not found' if runtime_english() else f"未找到情节 {episode_id}")
 
-        lines = ["## 情节详情\n"]
-        lines.append(f"- 目标: {ep.goal or '(未记录)'}")
-        lines.append(f"- 结果: {ep.outcome}")
-        lines.append(f"- 摘要: {ep.summary[:200]}")
+        lines = [('## Episode details\n' if runtime_english() else "## 情节详情\n")]
+        lines.append((f"- Goal: {ep.goal or '(未记录)'}" if runtime_english() else f"- 目标: {ep.goal or '(未记录)'}"))
+        lines.append((f'- Result: {ep.outcome}' if runtime_english() else f"- 结果: {ep.outcome}"))
+        lines.append((f'- Summary: {ep.summary[:200]}' if runtime_english() else f"- 摘要: {ep.summary[:200]}"))
         sa = ep.started_at
         started = sa.strftime("%Y-%m-%d %H:%M") if hasattr(sa, "strftime") else str(sa)[:16]
-        lines.append(f"- 时间: {started}")
+        lines.append((f'- Time: {started}' if runtime_english() else f"- 时间: {started}"))
         tool_names = coerce_tool_names(ep.tools_used)
         if tool_names:
-            lines.append(f"- 工具: {', '.join(tool_names[:8])}")
+            lines.append((f"- Tools: {', '.join(tool_names[:8])}" if runtime_english() else f"- 工具: {', '.join(tool_names[:8])}"))
 
         if ep.linked_memory_ids:
-            lines.append(f"\n## 关联记忆（{len(ep.linked_memory_ids)} 条）\n")
+            lines.append((f'\n## Linked memories ({len(ep.linked_memory_ids)})\n' if runtime_english() else f"\n## 关联记忆（{len(ep.linked_memory_ids)} 条）\n"))
             for mid in ep.linked_memory_ids[:10]:
                 mem = store.get_semantic(mid)
                 if mem:
@@ -1256,13 +1257,13 @@ class MemoryHandler:
                     mem_trunc, _ = _st(mem.content or "", 300, save_full=False, label="mem_linked")
                     lines.append(f"- [{mem.type.value}] {mem_trunc}")
                 else:
-                    lines.append(f"- (已删除) {mid[:12]}")
+                    lines.append((f'- (deleted) {mid[:12]}' if runtime_english() else f"- (已删除) {mid[:12]}"))
         else:
-            lines.append("\n该情节尚无关联记忆。")
+            lines.append(('\nThis episode has no linked memories yet.' if runtime_english() else "\n该情节尚无关联记忆。"))
 
         turns = store.get_session_turns(ep.session_id)
         if turns:
-            lines.append(f"\n## 对话原文（共 {len(turns)} 轮，显示前 8 轮）\n")
+            lines.append((f'\n## Original conversation ({len(turns)} turns, first 8 shown)\n' if runtime_english() else f"\n## 对话原文（共 {len(turns)} 轮，显示前 8 轮）\n"))
             for t in turns[:8]:
                 role = t.get("role", "?")
                 content = coerce_text(t.get("content"))[:300]
@@ -1537,41 +1538,41 @@ class MemoryHandler:
     @staticmethod
     def _format_trace_results(results: list[dict], keyword: str) -> str:
         """格式化搜索结果为可读文本"""
-        output = f"找到 {len(results)} 条匹配记录（关键词: {keyword}）:\n\n"
+        output = (f'Found {len(results)} matching records (keywords: {keyword}):\n\n' if runtime_english() else f"找到 {len(results)} 条匹配记录（关键词: {keyword}）:\n\n")
         for i, r in enumerate(results, 1):
             source = r["source"]
-            output += f"--- 记录 {i} [{source}] ---\n"
+            output += (f'--- Record {i} [{source}] ---\n' if runtime_english() else f"--- 记录 {i} [{source}] ---\n")
             if source in ("current_session", "sqlite_turns", "conversation_history"):
                 if r.get("session_id"):
-                    output += f"会话: {r['session_id']}\n"
+                    output += (f"Session: {r['session_id']}\n" if runtime_english() else f"会话: {r['session_id']}\n")
                 elif r.get("file"):
-                    output += f"文件: {r['file']}\n"
+                    output += (f"File: {r['file']}\n" if runtime_english() else f"文件: {r['file']}\n")
                 if r.get("episode_id"):
-                    output += f"关联情节: {r['episode_id'][:12]}\n"
-                output += f"时间: {r.get('timestamp', 'N/A')}\n"
-                output += f"角色: {r.get('role', 'N/A')}\n"
-                output += f"内容: {r.get('content', '')}\n"
+                    output += (f"Linked episode: {r['episode_id'][:12]}\n" if runtime_english() else f"关联情节: {r['episode_id'][:12]}\n")
+                output += (f"Time: {r.get('timestamp', 'N/A')}\n" if runtime_english() else f"时间: {r.get('timestamp', 'N/A')}\n")
+                output += (f"Role: {r.get('role', 'N/A')}\n" if runtime_english() else f"角色: {r.get('role', 'N/A')}\n")
+                output += (f"Content: {r.get('content', '')}\n" if runtime_english() else f"内容: {r.get('content', '')}\n")
                 if r.get("tool_calls"):
-                    output += f"工具调用: {json.dumps(r['tool_calls'], ensure_ascii=False, default=str)[:500]}\n"
+                    output += (f"Tool calls: {json.dumps(r['tool_calls'], ensure_ascii=False, default=str)[:500]}\n" if runtime_english() else f"工具调用: {json.dumps(r['tool_calls'], ensure_ascii=False, default=str)[:500]}\n")
                 if r.get("tool_results"):
-                    output += f"工具结果: {json.dumps(r['tool_results'], ensure_ascii=False, default=str)[:500]}\n"
+                    output += (f"Tool result: {json.dumps(r['tool_results'], ensure_ascii=False, default=str)[:500]}\n" if runtime_english() else f"工具结果: {json.dumps(r['tool_results'], ensure_ascii=False, default=str)[:500]}\n")
             else:
-                output += f"文件: {r.get('file', 'N/A')}\n"
-                output += f"会话: {r.get('conversation_id', 'N/A')}\n"
-                output += f"迭代: {r.get('iteration', 'N/A')}\n"
+                output += (f"File: {r.get('file', 'N/A')}\n" if runtime_english() else f"文件: {r.get('file', 'N/A')}\n")
+                output += (f"Session: {r.get('conversation_id', 'N/A')}\n" if runtime_english() else f"会话: {r.get('conversation_id', 'N/A')}\n")
+                output += (f"Iteration: {r.get('iteration', 'N/A')}\n" if runtime_english() else f"迭代: {r.get('iteration', 'N/A')}\n")
                 if r.get("text_content"):
-                    output += f"文本: {r['text_content']}\n"
+                    output += (f"Text: {r['text_content']}\n" if runtime_english() else f"文本: {r['text_content']}\n")
                 if r.get("tool_calls"):
                     for tc in r["tool_calls"]:
-                        output += f"  工具: {tc.get('name', 'N/A')}\n"
+                        output += (f"  Tool: {tc.get('name', 'N/A')}\n" if runtime_english() else f"  工具: {tc.get('name', 'N/A')}\n")
                         inp = tc.get("input", tc.get("arguments", {}))
                         if isinstance(inp, dict):
                             inp_str = json.dumps(inp, ensure_ascii=False, default=str)
-                            output += f"  参数: {inp_str[:300]}\n"
+                            output += (f'  Arguments: {inp_str[:300]}\n' if runtime_english() else f"  参数: {inp_str[:300]}\n")
                 if r.get("tool_results"):
                     for tr in r["tool_results"]:
                         rc = str(tr.get("result_content", tr.get("result_preview", "")))
-                        output += f"  结果: {rc[:300]}\n"
+                        output += (f'  Result: {rc[:300]}\n' if runtime_english() else f"  结果: {rc[:300]}\n")
             output += "\n"
         return output
 
@@ -1581,11 +1582,11 @@ class MemoryHandler:
         max_results = params.get("max_results", 10)
 
         if not query:
-            return "❌ 请提供搜索查询"
+            return ('❌ Provide a search query' if runtime_english() else "❌ 请提供搜索查询")
 
         mm = self.agent.memory_manager
         if not mm._ensure_relational():
-            return "⚠️ 关系型记忆（Mode 2）未启用。请在配置中设置 memory_mode 为 mode2 或 auto。"
+            return ('⚠️ Relational memory (Mode 2) is not enabled. Set memory_mode to mode2 or auto in configuration.' if runtime_english() else "⚠️ 关系型记忆（Mode 2）未启用。请在配置中设置 memory_mode 为 mode2 或 auto。")
 
         try:
             results = await mm.relational_graph.query(
@@ -1594,33 +1595,33 @@ class MemoryHandler:
                 token_budget=2000,
             )
         except Exception as e:
-            return f"❌ 图搜索失败: {e}"
+            return (f'❌ Graph search failed: {e}' if runtime_english() else f"❌ 图搜索失败: {e}")
 
         if not results:
-            return f'未找到与 "{query}" 相关的关系型记忆'
+            return (f'No relational memory related to "{query}" found' if runtime_english() else f'未找到与 "{query}" 相关的关系型记忆')
 
-        output = f"🔗 关系型记忆搜索结果（{len(results)} 条）\n\n"
+        output = (f'🔗 Relational memory search results ({len(results)})\n\n' if runtime_english() else f"🔗 关系型记忆搜索结果（{len(results)} 条）\n\n")
         for i, r in enumerate(results, 1):
             node = r.node
             dims = ", ".join(d.value for d in r.dimensions_matched)
             ents = ", ".join(e.name for e in node.entities[:3])
             time_str = node.occurred_at.strftime("%m-%d %H:%M") if node.occurred_at else ""
             output += (
-                f"--- 结果 {i} ---\n"
-                f"类型: {node.node_type.value.upper()} | 分数: {r.score:.2f} | 维度: {dims}\n"
+                (f'--- Result {i} ---\nType: {node.node_type.value.upper()} | Score: {r.score:.2f} | Dimension: {dims}\n' if runtime_english() else f"--- 结果 {i} ---\n"
+                f"类型: {node.node_type.value.upper()} | 分数: {r.score:.2f} | 维度: {dims}\n")
             )
             if ents:
-                output += f"实体: {ents}\n"
+                output += (f'Entity: {ents}\n' if runtime_english() else f"实体: {ents}\n")
             if time_str:
-                output += f"时间: {time_str}\n"
-            output += f"内容: {node.content[:300]}\n\n"
+                output += (f'Time: {time_str}\n' if runtime_english() else f"时间: {time_str}\n")
+            output += (f'Content: {node.content[:300]}\n\n' if runtime_english() else f"内容: {node.content[:300]}\n\n")
         return output
 
     def _get_session_context(self, params: dict) -> str:
         """获取当前会话的详细上下文信息。"""
         session = getattr(self.agent, "_current_session", None)
         if not session:
-            return "❌ 当前无活跃会话"
+            return ('❌ No active session' if runtime_english() else "❌ 当前无活跃会话")
 
         sections = params.get("sections", ["summary", "sub_agents"])
         parts: list[str] = []
@@ -1628,48 +1629,48 @@ class MemoryHandler:
         ctx = getattr(session, "context", None)
 
         if "summary" in sections:
-            parts.append("## 会话概况")
+            parts.append(('## Session overview' if runtime_english() else "## 会话概况"))
             parts.append(f"- ID: {getattr(session, 'id', 'unknown')}")
-            parts.append(f"- 通道: {getattr(session, 'channel', 'unknown')}")
+            parts.append((f"- Channel: {getattr(session, 'channel', 'unknown')}" if runtime_english() else f"- 通道: {getattr(session, 'channel', 'unknown')}"))
             msg_count = len(ctx.messages) if ctx and hasattr(ctx, "messages") else 0
-            parts.append(f"- 消息数: {msg_count}")
+            parts.append((f'- Messages: {msg_count}' if runtime_english() else f"- 消息数: {msg_count}"))
             effective_model = {}
             try:
                 effective_model = session.get_metadata("effective_model") or {}
             except Exception:
                 effective_model = {}
             if isinstance(effective_model, dict) and effective_model.get("effective_model"):
-                parts.append(f"- 当前模型: {effective_model.get('effective_model')}")
+                parts.append((f"- Current model: {effective_model.get('effective_model')}" if runtime_english() else f"- 当前模型: {effective_model.get('effective_model')}"))
                 if effective_model.get("effective_endpoint"):
-                    parts.append(f"- 当前端点: {effective_model.get('effective_endpoint')}")
+                    parts.append((f"- Current endpoint: {effective_model.get('effective_endpoint')}" if runtime_english() else f"- 当前端点: {effective_model.get('effective_endpoint')}"))
             sub_records = getattr(ctx, "sub_agent_records", None) or []
-            parts.append(f"- 子Agent记录: {len(sub_records)} 条")
+            parts.append((f'- Subagent records: {len(sub_records)}' if runtime_english() else f"- 子Agent记录: {len(sub_records)} 条"))
 
         if "sub_agents" in sections:
             sub_records = getattr(ctx, "sub_agent_records", None) or []
             if sub_records:
-                parts.append("\n## 子Agent执行记录")
+                parts.append(('\n## Subagent execution records' if runtime_english() else "\n## 子Agent执行记录"))
                 for raw_record in sub_records:
                     r = raw_record if isinstance(raw_record, dict) else {}
                     name = self._context_text(r.get("agent_name", "unknown")) or "unknown"
                     parts.append(f"\n### {name}")
                     task_msg = self._context_text(r.get("task_message", ""), 200)
                     if task_msg:
-                        parts.append(f"- 任务: {task_msg}")
+                        parts.append((f'- Task: {task_msg}' if runtime_english() else f"- 任务: {task_msg}"))
                     elapsed = r.get("elapsed_s", "")
                     if elapsed not in (None, ""):
-                        parts.append(f"- 耗时: {self._context_text(elapsed)}s")
+                        parts.append((f'- Duration: {self._context_text(elapsed)}s' if runtime_english() else f"- 耗时: {self._context_text(elapsed)}s"))
                     tools = coerce_tool_names(r.get("tools_used") or [])
                     if tools:
-                        parts.append(f"- 工具: {', '.join(tools[:10])}")
+                        parts.append((f"- Tools: {', '.join(tools[:10])}" if runtime_english() else f"- 工具: {', '.join(tools[:10])}"))
                     preview = self._context_text(r.get("result_preview", ""), 1000)
                     if preview:
-                        parts.append(f"- 结果预览:\n{preview}")
+                        parts.append((f'- Result preview:\n{preview}' if runtime_english() else f"- 结果预览:\n{preview}"))
             else:
-                parts.append("\n## 子Agent执行记录\n无子Agent记录")
+                parts.append(('\n## Subagent execution records\nNo subagent records' if runtime_english() else "\n## 子Agent执行记录\n无子Agent记录"))
 
         if "tools" in sections:
-            parts.append("\n## 工具使用记录")
+            parts.append(('\n## Tool usage records' if runtime_english() else "\n## 工具使用记录"))
             react_traces = getattr(ctx, "react_traces", None)
             if react_traces:
                 for i, raw_trace in enumerate(react_traces[-20:], 1):
@@ -1679,14 +1680,14 @@ class MemoryHandler:
                     if tool:
                         parts.append(f"{i}. {tool} ({status})")
             else:
-                parts.append("无详细工具记录（react_traces 不可用）")
+                parts.append(('No detailed tool records (react_traces unavailable)' if runtime_english() else "无详细工具记录（react_traces 不可用）"))
 
         if "messages" in sections:
-            parts.append("\n## 完整消息列表")
+            parts.append(('\n## Full message list' if runtime_english() else "\n## 完整消息列表"))
             msgs = ctx.messages if ctx and hasattr(ctx, "messages") else []
             display_msgs = msgs[-20:] if len(msgs) > 20 else msgs
             if len(msgs) > 20:
-                parts.append(f"（显示最近 20 条，共 {len(msgs)} 条）\n")
+                parts.append((f'(Showing latest 20 of {len(msgs)})' if runtime_english() else f"（显示最近 20 条，共 {len(msgs)} 条）\n"))
             for raw_msg in display_msgs:
                 msg = raw_msg if isinstance(raw_msg, dict) else {}
                 role = self._context_text(msg.get("role", "?")) or "?"
@@ -1694,7 +1695,7 @@ class MemoryHandler:
                 content = self._context_text(msg.get("content", ""), 500)
                 parts.append(f"[{ts_display}] {role}: {content}")
 
-        return "\n".join(parts) if parts else "无可用会话信息"
+        return "\n".join(parts) if parts else ('No session information available' if runtime_english() else "无可用会话信息")
 
     def _delete_by_query(self, params: dict) -> str:
         return self._visible_text(self._delete_by_query_structured(params))

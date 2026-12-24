@@ -18,6 +18,7 @@
 # 详见 docs/policy_v2_research.md §4.21
 """
 
+from openakita.localization import runtime_english
 import logging
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
@@ -96,7 +97,7 @@ class ScheduledHandler:
         """处理工具调用"""
         scheduler = self._get_scheduler()
         if not scheduler:
-            return "❌ 定时任务调度器未启动"
+            return ('❌ Task scheduler is not running' if runtime_english() else "❌ 定时任务调度器未启动")
         self.agent.task_scheduler = scheduler
 
         if tool_name == "schedule_task":
@@ -123,21 +124,21 @@ class ScheduledHandler:
         # 必填字段校验
         for field in ("name", "description", "trigger_type", "trigger_config"):
             if field not in params or not params[field]:
-                return f"❌ 缺少必填参数: {field}"
+                return (f'❌ Required parameter missing: {field}' if runtime_english() else f"❌ 缺少必填参数: {field}")
 
         try:
             trigger_type = TriggerType(params["trigger_type"])
         except ValueError:
-            return f"❌ 不支持的触发类型: {params['trigger_type']}（支持: once, interval, cron）"
+            return (f"❌ Unsupported trigger type: {params['trigger_type']} (supported: once, interval, cron)" if runtime_english() else f"❌ 不支持的触发类型: {params['trigger_type']}（支持: once, interval, cron）")
 
         try:
             task_type = TaskType(params.get("task_type", "reminder"))
         except ValueError:
-            return f"❌ 不支持的任务类型: {params.get('task_type')}（支持: reminder, task）"
+            return (f"❌ Unsupported task type: {params.get('task_type')} (supported: reminder, task)" if runtime_english() else f"❌ 不支持的任务类型: {params.get('task_type')}（支持: reminder, task）")
 
         trigger_config = params.get("trigger_config", {})
         if not isinstance(trigger_config, dict):
-            return "❌ trigger_config 必须是一个对象"
+            return ('❌ trigger_config must be an object' if runtime_english() else "❌ trigger_config 必须是一个对象")
 
         # ==================== run_at 合理性校验 ====================
         if trigger_type == TriggerType.ONCE:
@@ -150,15 +151,15 @@ class ScheduledHandler:
 
                     if delta.total_seconds() < -300:
                         return (
-                            f"❌ run_at 时间 {parsed.strftime('%Y-%m-%d %H:%M')} 已经过去了。"
+                            (f"❌ run_at {parsed.strftime('%Y-%m-%d %H:%M')} is in the past. Current time: {now.strftime('%Y-%m-%d %H:%M')}.\nRecalculate the correct date and time." if runtime_english() else f"❌ run_at 时间 {parsed.strftime('%Y-%m-%d %H:%M')} 已经过去了。"
                             f"当前时间是 {now.strftime('%Y-%m-%d %H:%M')}。\n"
-                            "请根据当前时间重新计算正确的日期和时间。"
+                            "请根据当前时间重新计算正确的日期和时间。")
                         )
 
                     if delta.days > 365:
                         return (
-                            f"⚠️ run_at 时间 {parsed.strftime('%Y-%m-%d %H:%M')} 距现在超过 1 年，"
-                            "可能是日期计算有误。请向用户确认具体日期后重试。"
+                            (f"⚠️ run_at {parsed.strftime('%Y-%m-%d %H:%M')} is more than a year away; the date may be wrong. Confirm the intended date with the user before retrying." if runtime_english() else f"⚠️ run_at 时间 {parsed.strftime('%Y-%m-%d %H:%M')} 距现在超过 1 年，"
+                            "可能是日期计算有误。请向用户确认具体日期后重试。")
                         )
             except ValueError:
                 pass
@@ -187,9 +188,9 @@ class ScheduledHandler:
             else:
                 # 通道未配置或无可用 session，给出明确提示
                 return (
-                    f"❌ 指定的通道 '{target_channel}' 未配置或暂无可用会话。\n"
+                    (f"❌ Channel '{target_channel}' is not configured or has no available session.\nConfigured channels: {self._list_available_channels()}\nVerify the channel name and that it has at least one conversation." if runtime_english() else f"❌ 指定的通道 '{target_channel}' 未配置或暂无可用会话。\n"
                     f"已配置的通道: {self._list_available_channels()}\n"
-                    f"请确认通道名称正确，且该通道至少有过一次聊天记录。"
+                    f"请确认通道名称正确，且该通道至少有过一次聊天记录。")
                 )
 
         task = ScheduledTask.create(
@@ -229,9 +230,9 @@ class ScheduledHandler:
         except ValueError as e:
             return f"❌ {e}"
 
-        next_run = task.next_run.strftime("%Y-%m-%d %H:%M:%S") if task.next_run else "待计算"
+        next_run = task.next_run.strftime("%Y-%m-%d %H:%M:%S") if task.next_run else ('pending calculation' if runtime_english() else "待计算")
 
-        type_display = "📝 简单提醒" if task_type == TaskType.REMINDER else "🔧 复杂任务"
+        type_display = ('📝 simple reminder' if runtime_english() else "📝 简单提醒") if task_type == TaskType.REMINDER else ('🔧 complex task' if runtime_english() else "🔧 复杂任务")
 
         logger.info(
             "定时任务已创建: ID=%s, 名称=%s, 类型=%s, 触发=%s, 下次执行=%s%s",
@@ -240,7 +241,7 @@ class ScheduledHandler:
             type_display,
             task.trigger_type.value,
             next_run,
-            f", 通知渠道={channel_id}/{chat_id}" if channel_id and chat_id else "",
+            (f', notification channel={channel_id}/{chat_id}' if runtime_english() else f", 通知渠道={channel_id}/{chat_id}") if channel_id and chat_id else "",
         )
 
         logger.info(
@@ -248,8 +249,8 @@ class ScheduledHandler:
         )
 
         return (
-            f"✅ 已创建{type_display}\n- ID: {task_id}\n- 名称: {task.name}\n- 下次执行: {next_run}"
-            "\n\n[系统提示] 任务已成功创建，请直接告知用户结果，不要再次调用 schedule_task。"
+            (f'✅ Created {type_display}\n- ID: {task_id}\n- Name: {task.name}\n- Next run: {next_run}\n\n[System hint] Task created successfully. Tell the user the result directly; do not call schedule_task again.' if runtime_english() else f"✅ 已创建{type_display}\n- ID: {task_id}\n- 名称: {task.name}\n- 下次执行: {next_run}"
+            "\n\n[系统提示] 任务已成功创建，请直接告知用户结果，不要再次调用 schedule_task。")
         )
 
     def _list_tasks(self, params: dict) -> str:
@@ -258,15 +259,15 @@ class ScheduledHandler:
         tasks = self.agent.task_scheduler.list_tasks(enabled_only=enabled_only)
 
         if not tasks:
-            return "当前没有定时任务"
+            return ('No scheduled tasks' if runtime_english() else "当前没有定时任务")
 
-        output = f"共 {len(tasks)} 个定时任务:\n\n"
+        output = (f'{len(tasks)} scheduled tasks:\n\n' if runtime_english() else f"共 {len(tasks)} 个定时任务:\n\n")
         for t in tasks:
             status = "✓" if t.enabled else "✗"
             next_run = t.next_run.strftime("%m-%d %H:%M") if t.next_run else "N/A"
-            channel_info = f"{t.channel_id}/{t.chat_id}" if t.channel_id else "无通道"
+            channel_info = f"{t.channel_id}/{t.chat_id}" if t.channel_id else ('no channel' if runtime_english() else "无通道")
             output += f"[{status}] {t.name} ({t.id})\n"
-            output += f"    类型: {t.trigger_type.value}, 下次: {next_run}, 推送: {channel_info}\n"
+            output += (f'    Type: {t.trigger_type.value}, next: {next_run}, delivery: {channel_info}\n' if runtime_english() else f"    类型: {t.trigger_type.value}, 下次: {next_run}, 推送: {channel_info}\n")
 
         return output
 
@@ -274,25 +275,25 @@ class ScheduledHandler:
         """取消任务"""
         task_id = params.get("task_id")
         if not task_id:
-            return "❌ 缺少必填参数: task_id"
+            return ('❌ Required parameter missing: task_id' if runtime_english() else "❌ 缺少必填参数: task_id")
 
         result = await self.agent.task_scheduler.remove_task(task_id)
 
         if result == "ok":
-            return f"✅ 任务 {task_id} 已取消"
+            return (f'✅ Task {task_id} canceled' if runtime_english() else f"✅ 任务 {task_id} 已取消")
         elif result == "system_task":
-            return f"⚠️ 「{task_id}」是系统内置任务，不能删除。如需暂停，可以用 update_scheduled_task 设置 enabled=false"
+            return (f"⚠️ '{task_id}' is a built-in task and cannot be deleted. To pause it, use update_scheduled_task with enabled=false." if runtime_english() else f"⚠️ 「{task_id}」是系统内置任务，不能删除。如需暂停，可以用 update_scheduled_task 设置 enabled=false")
         else:
-            return f"❌ 任务 {task_id} 不存在"
+            return (f'❌ Task {task_id} does not exist' if runtime_english() else f"❌ 任务 {task_id} 不存在")
 
     async def _update_task(self, params: dict) -> str:
         """更新任务（通过 scheduler 公共 API）"""
         task_id = params.get("task_id")
         if not task_id:
-            return "❌ 缺少必填参数: task_id"
+            return ('❌ Required parameter missing: task_id' if runtime_english() else "❌ 缺少必填参数: task_id")
         task = self.agent.task_scheduler.get_task(task_id)
         if not task:
-            return f"❌ 任务 {task_id} 不存在"
+            return (f'❌ Task {task_id} does not exist' if runtime_english() else f"❌ 任务 {task_id} 不存在")
 
         changes = []
         updates: dict = {}
@@ -301,12 +302,12 @@ class ScheduledHandler:
             metadata = dict(task.metadata)
             metadata["notify_on_start"] = params["notify_on_start"]
             updates["metadata"] = metadata
-            changes.append("开始通知: " + ("开" if params["notify_on_start"] else "关"))
+            changes.append(('Start notification: ' if runtime_english() else "开始通知: ") + (('on' if runtime_english() else "开") if params["notify_on_start"] else ('off' if runtime_english() else "关")))
         if "notify_on_complete" in params:
             metadata = updates.get("metadata", dict(task.metadata))
             metadata["notify_on_complete"] = params["notify_on_complete"]
             updates["metadata"] = metadata
-            changes.append("完成通知: " + ("开" if params["notify_on_complete"] else "关"))
+            changes.append(('Completion notification: ' if runtime_english() else "完成通知: ") + (('on' if runtime_english() else "开") if params["notify_on_complete"] else ('off' if runtime_english() else "关")))
 
         if "target_channel" in params:
             target_channel = params["target_channel"]
@@ -314,11 +315,11 @@ class ScheduledHandler:
             if resolved:
                 updates["channel_id"] = resolved[0]
                 updates["chat_id"] = resolved[1]
-                changes.append(f"推送通道: {target_channel}")
+                changes.append((f'Delivery channel: {target_channel}' if runtime_english() else f"推送通道: {target_channel}"))
             else:
                 return (
-                    f"❌ 指定的通道 '{target_channel}' 未配置或暂无可用会话。\n"
-                    f"已配置的通道: {self._list_available_channels()}"
+                    (f"❌ Channel '{target_channel}' is not configured or has no available session.\nConfigured channels: {self._list_available_channels()}" if runtime_english() else f"❌ 指定的通道 '{target_channel}' 未配置或暂无可用会话。\n"
+                    f"已配置的通道: {self._list_available_channels()}")
                 )
 
         if updates:
@@ -327,34 +328,34 @@ class ScheduledHandler:
         if "enabled" in params:
             if params["enabled"]:
                 await self.agent.task_scheduler.enable_task(task_id)
-                changes.append("已启用")
+                changes.append(('enabled' if runtime_english() else "已启用"))
             else:
                 await self.agent.task_scheduler.disable_task(task_id)
-                changes.append("已暂停")
+                changes.append(('paused' if runtime_english() else "已暂停"))
 
         if changes:
-            return f"✅ 任务 {task.name} 已更新: " + ", ".join(changes)
-        return "⚠️ 没有指定要修改的设置"
+            return (f'✅ Task {task.name} updated: ' if runtime_english() else f"✅ 任务 {task.name} 已更新: ") + ", ".join(changes)
+        return ('⚠️ No settings specified to update' if runtime_english() else "⚠️ 没有指定要修改的设置")
 
     async def _trigger_task(self, params: dict) -> str:
         """立即触发任务"""
         task_id = params.get("task_id")
         if not task_id:
-            return "❌ 缺少必填参数: task_id"
+            return ('❌ Required parameter missing: task_id' if runtime_english() else "❌ 缺少必填参数: task_id")
 
         task = self.agent.task_scheduler.get_task(task_id)
         if not task:
-            return f"❌ 任务 {task_id} 不存在"
+            return (f'❌ Task {task_id} does not exist' if runtime_english() else f"❌ 任务 {task_id} 不存在")
         if not task.enabled:
-            return f"⚠️ 任务「{task.name}」已被暂停，请先恢复后再触发"
+            return (f"⚠️ Task '{task.name}' is paused; resume it before triggering." if runtime_english() else f"⚠️ 任务「{task.name}」已被暂停，请先恢复后再触发")
 
         execution = await self.agent.task_scheduler.trigger_now(task_id)
 
         if execution:
-            status = "成功" if execution.status == "success" else "失败"
-            return f"✅ 任务已触发执行，状态: {status}\n结果: {execution.result or execution.error or 'N/A'}"
+            status = ('success' if runtime_english() else "成功") if execution.status == "success" else ('failure' if runtime_english() else "失败")
+            return (f"✅ Task triggered, status: {status}\nResult: {execution.result or execution.error or 'N/A'}" if runtime_english() else f"✅ 任务已触发执行，状态: {status}\n结果: {execution.result or execution.error or 'N/A'}")
         else:
-            return f"❌ 任务 {task_id} 正在执行中或暂时无法触发"
+            return (f'❌ Task {task_id} is running or temporarily cannot be triggered' if runtime_english() else f"❌ 任务 {task_id} 正在执行中或暂时无法触发")
 
     def _get_gateway(self):
         """获取消息网关实例"""
@@ -471,11 +472,11 @@ class ScheduledHandler:
         """列出所有已配置且在运行的 IM 通道名"""
         gateway = self._get_gateway()
         if not gateway:
-            return "（无法获取通道信息）"
+            return ('(Channel information unavailable)' if runtime_english() else "（无法获取通道信息）")
 
         adapters = getattr(gateway, "_adapters", {})
         if not adapters:
-            return "（无已配置的通道）"
+            return ('(No configured channels)' if runtime_english() else "（无已配置的通道）")
 
         running = []
         for name, adapter in adapters.items():
@@ -484,7 +485,7 @@ class ScheduledHandler:
             status = "✓" if getattr(adapter, "is_running", False) else "✗"
             running.append(f"{name}({status})")
 
-        return ", ".join(running) if running else "（无已配置的通道）"
+        return ", ".join(running) if running else ('(No configured channels)' if runtime_english() else "（无已配置的通道）")
 
     def _query_executions(self, params: dict) -> str:
         """查询执行历史"""
@@ -495,21 +496,21 @@ class ScheduledHandler:
 
         if not execs:
             if task_id:
-                return f"任务 {task_id} 暂无执行记录"
-            return "暂无任何任务执行记录"
+                return (f'Task {task_id} has no execution records' if runtime_english() else f"任务 {task_id} 暂无执行记录")
+            return ('No task execution records' if runtime_english() else "暂无任何任务执行记录")
 
         lines = []
         for e in reversed(execs):
             time_str = e.started_at.strftime("%m-%d %H:%M") if e.started_at else "?"
             status_icon = "✅" if e.status == "success" else "❌"
             duration = f"{e.duration_seconds:.1f}s" if e.duration_seconds else "-"
-            line = f"  {status_icon} {time_str} | 耗时 {duration}"
+            line = (f'  {status_icon} {time_str} | Duration {duration}' if runtime_english() else f"  {status_icon} {time_str} | 耗时 {duration}")
             if e.error:
-                line += f" | 错误: {e.error[:100]}"
+                line += (f' | Error: {e.error[:100]}' if runtime_english() else f" | 错误: {e.error[:100]}")
             lines.append(line)
 
-        header = f"任务 {task_id} 的" if task_id else ""
-        return f"📋 {header}最近 {len(execs)} 条执行记录：\n" + "\n".join(lines)
+        header = (f'Task {task_id} — ' if runtime_english() else f"任务 {task_id} 的") if task_id else ""
+        return (f'📋 {header}latest {len(execs)} execution records:\n' if runtime_english() else f"📋 {header}最近 {len(execs)} 条执行记录：\n") + "\n".join(lines)
 
 
 def create_handler(agent: "Agent"):

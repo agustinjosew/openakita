@@ -22,6 +22,7 @@
 """
 
 from __future__ import annotations
+from openakita.localization import runtime_english
 
 import logging
 import re
@@ -112,13 +113,13 @@ def _resolve_attempt_timeout(params: dict[str, Any]) -> float:
 
 
 def _format_search_timeout(kind: str, timeout_seconds: float) -> str:
-    label = "新闻搜索" if kind == "news" else "网页搜索"
+    label = ('News search' if runtime_english() else "新闻搜索") if kind == "news" else ('Web search' if runtime_english() else "网页搜索")
     timeout_display = f"{timeout_seconds:g}"
     return (
-        f"{label}本次等待超过 {timeout_display} 秒，已先跳过这个外部搜索源。"
+        (f'{label} exceeded {timeout_display} seconds; skipped this external source. This does not mean the task failed. Continue with available information; if evidence is insufficient, refine keywords, use web_fetch/browser with authoritative sources, or label unverified content. Do not repeat identical searches.' if runtime_english() else f"{label}本次等待超过 {timeout_display} 秒，已先跳过这个外部搜索源。"
         "这不代表任务失败：请优先基于已获得的信息继续完成用户目标；"
         "如果证据不足，可以换更具体的关键词、改用 web_fetch/browser 访问权威来源，"
-        "或在结果中标注哪些内容尚未联网验证。不要反复用完全相同的查询空转。"
+        "或在结果中标注哪些内容尚未联网验证。不要反复用完全相同的查询空转。")
     )
 
 
@@ -148,6 +149,24 @@ _MESSAGE_BY_CODE: dict[ConfigHintErrorCode, str] = {
 }
 
 
+_TITLE_BY_CODE_EN = {
+    "missing_credential": "Search provider not configured",
+    "auth_failed": "Search provider API key invalid",
+    "rate_limited": "Search provider rate limited",
+    "network_unreachable": "Search provider unreachable",
+    "content_filter": "Search query rejected",
+    "unknown": "Search failed",
+}
+_MESSAGE_BY_CODE_EN = {
+    "missing_credential": "No search provider is available (DuckDuckGo may be unreachable in China). Configure Bocha, Tavily or SearXNG in OpenAkita Desktop.",
+    "auth_failed": "The active search provider rejected the API key (401/403). Update the key in settings.",
+    "rate_limited": "The search provider rate limited requests. Retry later or switch providers.",
+    "network_unreachable": "The search provider is unreachable (network/proxy issue). Check the network or switch providers.",
+    "content_filter": "The provider rejected the query. Retry with more specific or neutral terms.",
+    "unknown": "Search failed. Retry later or inspect provider configuration in settings.",
+}
+
+
 def _actions_for(code: ConfigHintErrorCode) -> list[dict[str, Any]]:
     """Build the action button list for a given error code.
 
@@ -157,7 +176,7 @@ def _actions_for(code: ConfigHintErrorCode) -> list[dict[str, Any]]:
     actions: list[dict[str, Any]] = [
         {
             "id": "open_settings",
-            "label": "前往配置搜索源",
+            "label": ('Configure search provider' if runtime_english() else "前往配置搜索源"),
             "view": "config",
             "section": "tools-and-skills",
             "anchor": "web-search",
@@ -167,14 +186,14 @@ def _actions_for(code: ConfigHintErrorCode) -> list[dict[str, Any]]:
         actions.append(
             {
                 "id": "signup_bocha",
-                "label": "申请博查 Key（国内推荐）",
+                "label": ('Request Bocha key (recommended in China)' if runtime_english() else "申请博查 Key（国内推荐）"),
                 "url": "https://api.bochaai.com",
             }
         )
         actions.append(
             {
                 "id": "signup_tavily",
-                "label": "申请 Tavily Key（海外推荐）",
+                "label": ('Request Tavily key (recommended outside China)' if runtime_english() else "申请 Tavily Key（海外推荐）"),
                 "url": "https://app.tavily.com/home",
             }
         )
@@ -182,7 +201,7 @@ def _actions_for(code: ConfigHintErrorCode) -> list[dict[str, Any]]:
         actions.append(
             {
                 "id": "update_key",
-                "label": "更新 Key",
+                "label": ('Update key' if runtime_english() else "更新 Key"),
                 "view": "config",
                 "section": "tools-and-skills",
                 "anchor": "web-search",
@@ -193,11 +212,13 @@ def _actions_for(code: ConfigHintErrorCode) -> list[dict[str, Any]]:
 
 def _raise_config_error(code: ConfigHintErrorCode, *, scope: str = "web_search") -> None:
     """Raise a ToolConfigError with the standard title/message/actions for ``code``."""
+    titles = _TITLE_BY_CODE_EN if runtime_english() else _TITLE_BY_CODE
+    messages = _MESSAGE_BY_CODE_EN if runtime_english() else _MESSAGE_BY_CODE
     raise ToolConfigError(
         scope=scope,
         error_code=code,
-        title=_TITLE_BY_CODE.get(code, _TITLE_BY_CODE["unknown"]),
-        message=_MESSAGE_BY_CODE.get(code, _MESSAGE_BY_CODE["unknown"]),
+        title=titles.get(code, titles["unknown"]),
+        message=messages.get(code, messages["unknown"]),
         actions=_actions_for(code),
     )
 
@@ -205,8 +226,8 @@ def _raise_config_error(code: ConfigHintErrorCode, *, scope: str = "web_search")
 def _explicit_provider_missing_message(provider_id: str | None) -> str:
     if provider_id:
         return (
-            f"搜索源 {provider_id!r} 已注册但当前不可用，通常是缺少 API Key 或该源未启用。"
-            "请在 OpenAkita 桌面端配置该搜索源，或去掉 provider 参数让系统自动尝试其他源。"
+            (f'Search provider {provider_id!r} is registered but unavailable, usually because an API key is missing or it is disabled. Configure it in OpenAkita Desktop, or omit provider to try other sources automatically.' if runtime_english() else f"搜索源 {provider_id!r} 已注册但当前不可用，通常是缺少 API Key 或该源未启用。"
+            "请在 OpenAkita 桌面端配置该搜索源，或去掉 provider 参数让系统自动尝试其他源。")
         )
     return _MESSAGE_BY_CODE["missing_credential"]
 
@@ -237,7 +258,7 @@ class WebSearchHandler:
     async def _web_search(self, params: dict[str, Any]) -> str:
         query = params.get("query", "")
         if not query:
-            return "错误：query 参数不能为空"
+            return ('Error: query cannot be empty' if runtime_english() else "错误：query 参数不能为空")
 
         max_results = min(max(1, int(params.get("max_results", 5))), 20)
         region = params.get("region", "wt-wt")
@@ -279,18 +300,18 @@ class WebSearchHandler:
         except KeyError:
             # provider_id 显式给的但不存在
             return (
-                f"错误：未知的搜索源 ID {provider_id!r}。"
+                (f'Error: unknown provider ID {provider_id!r}. Use bocha / tavily / searxng / jina / duckduckgo, or check registered providers in settings.' if runtime_english() else f"错误：未知的搜索源 ID {provider_id!r}。"
                 "请用 bocha / tavily / searxng / jina / duckduckgo，"
-                "或在设置中查看已注册源。"
+                "或在设置中查看已注册源。")
             )
         except NetworkUnreachableError as exc:
             # 单源网络问题：返回普通错误文本（让模型决定是否换关键词/换源）；
             # 但不再静默"没数据"的兜底——明确告诉用户/模型问题在哪里
             logger.warning("[web_search] %s", exc)
             return (
-                f"网页搜索失败（{exc}）。当前搜索源无法访问，"
+                (f'Web search failed ({exc}). The provider is unreachable. Ask the user to check network/proxy or switch providers in settings. Continue with existing information; do not repeat identical queries.' if runtime_english() else f"网页搜索失败（{exc}）。当前搜索源无法访问，"
                 "请告知用户检查网络/代理，或在设置中切换其他搜索源。"
-                "请基于已有信息继续，不要反复用相同查询空转。"
+                "请基于已有信息继续，不要反复用相同查询空转。")
             )
         except TimeoutError:
             logger.warning("[web_search] attempt timed out after %ss: %s", timeout_seconds, query)
@@ -299,9 +320,9 @@ class WebSearchHandler:
             tb = traceback.format_exc()
             logger.error("[web_search] unexpected error: %s\n%s", exc, tb)
             return (
-                f"搜索时遇到未知错误：{type(exc).__name__}: {exc}。"
+                (f'Unexpected search error: {type(exc).__name__}: {exc}. Tell the user online search is unavailable; retry later or use other tools. Do not repeatedly retry or fabricate results.' if runtime_english() else f"搜索时遇到未知错误：{type(exc).__name__}: {exc}。"
                 "请告知用户当前无法联网搜索，建议稍后重试或改用其他工具，"
-                "不要反复重试，也不要伪造搜索结果。"
+                "不要反复重试，也不要伪造搜索结果。")
             )
 
         return self._format_web_results(bundle.results, provider_id=bundle.provider_id)
@@ -309,7 +330,7 @@ class WebSearchHandler:
     async def _news_search(self, params: dict[str, Any]) -> str:
         query = params.get("query", "")
         if not query:
-            return "错误：query 参数不能为空"
+            return ('Error: query cannot be empty' if runtime_english() else "错误：query 参数不能为空")
 
         max_results = min(max(1, int(params.get("max_results", 5))), 20)
         region = params.get("region", "wt-wt")
@@ -339,9 +360,9 @@ class WebSearchHandler:
                     error_code="missing_credential",
                     title="新闻搜索源不可用",
                     message=(
-                        "当前内置搜索源中没有可用于新闻检索的源（DuckDuckGo 国内常不可达，"
+                        ('No built-in news provider is available (DuckDuckGo may be unreachable in China, and other providers do not expose separate news endpoints). Use web_search with time-specific keywords, or configure network access to DuckDuckGo.' if runtime_english() else "当前内置搜索源中没有可用于新闻检索的源（DuckDuckGo 国内常不可达，"
                         "其他源暂不暴露独立 news 端点）。"
-                        "请改用 web_search + 关键词限定时间，或配置 DuckDuckGo 可达的网络环境。"
+                        "请改用 web_search + 关键词限定时间，或配置 DuckDuckGo 可达的网络环境。")
                     ),
                     actions=_actions_for("missing_credential"),
                 )
@@ -364,14 +385,14 @@ class WebSearchHandler:
             _raise_config_error("content_filter")
         except KeyError:
             return (
-                f"错误：未知的搜索源 ID {provider_id!r}。"
-                "请用 bocha / tavily / searxng / jina / duckduckgo。"
+                (f'Error: unknown provider ID {provider_id!r}. Use bocha / tavily / searxng / jina / duckduckgo.' if runtime_english() else f"错误：未知的搜索源 ID {provider_id!r}。"
+                "请用 bocha / tavily / searxng / jina / duckduckgo。")
             )
         except NetworkUnreachableError as exc:
             logger.warning("[news_search] %s", exc)
             return (
-                f"新闻搜索失败（{exc}）。请告知用户检查网络/代理，"
-                "或改用 web_search 配合关键词限定时间。"
+                (f'News search failed ({exc}). Ask the user to check network/proxy, or use web_search with time-specific keywords.' if runtime_english() else f"新闻搜索失败（{exc}）。请告知用户检查网络/代理，"
+                "或改用 web_search 配合关键词限定时间。")
             )
         except TimeoutError:
             logger.warning("[news_search] attempt timed out after %ss: %s", timeout_seconds, query)
@@ -380,8 +401,8 @@ class WebSearchHandler:
             tb = traceback.format_exc()
             logger.error("[news_search] unexpected error: %s\n%s", exc, tb)
             return (
-                f"新闻搜索时遇到未知错误：{type(exc).__name__}: {exc}。"
-                "请告知用户当前无法联网搜索新闻，不要反复重试。"
+                (f'Unexpected news search error: {type(exc).__name__}: {exc}. Tell the user online news search is unavailable; do not repeatedly retry.' if runtime_english() else f"新闻搜索时遇到未知错误：{type(exc).__name__}: {exc}。"
+                "请告知用户当前无法联网搜索新闻，不要反复重试。")
             )
 
         return self._format_news_results(bundle.results, provider_id=bundle.provider_id)
@@ -390,14 +411,14 @@ class WebSearchHandler:
     def _format_web_results(results: list[SearchResult], *, provider_id: str = "") -> str:
         if not results:
             label = f" ({provider_id})" if provider_id else ""
-            return f"未找到相关结果{label}"
+            return (f'No relevant results found{label}' if runtime_english() else f"未找到相关结果{label}")
 
         safe_results, hidden_count = _filter_search_results(results)
         if not safe_results:
             return (
-                f"搜索返回了 {len(results)} 条结果，但结果内容质量不可靠或可能触发平台安全审核，"
+                (f'Search returned {len(results)} results, but their quality is unreliable or they may trigger platform safety review. Results are hidden. Refine keywords or use web_fetch, browser or authoritative sources. Clearly disclose unverifiable information; do not fabricate results.' if runtime_english() else f"搜索返回了 {len(results)} 条结果，但结果内容质量不可靠或可能触发平台安全审核，"
                 "已隐藏。请换用更具体关键词、web_fetch、浏览器或权威来源继续获取证据；"
-                "如果当前确实没有可验证信息，请明确说明无法联网验证，不要编造结果。"
+                "如果当前确实没有可验证信息，请明确说明无法联网验证，不要编造结果。")
             )
 
         output = []
@@ -421,14 +442,14 @@ class WebSearchHandler:
     def _format_news_results(results: list[SearchResult], *, provider_id: str = "") -> str:
         if not results:
             label = f" ({provider_id})" if provider_id else ""
-            return f"未找到相关新闻{label}"
+            return (f'No relevant news found{label}' if runtime_english() else f"未找到相关新闻{label}")
 
         safe_results, hidden_count = _filter_search_results(results)
         if not safe_results:
             return (
-                f"新闻搜索返回了 {len(results)} 条结果，但结果内容质量不可靠或可能触发平台安全审核，"
+                (f'News search returned {len(results)} results, but their quality is unreliable or they may trigger platform safety review. Results are hidden. Refine keywords or use web_fetch, browser or authoritative sources. Clearly disclose unverifiable information; do not fabricate results.' if runtime_english() else f"新闻搜索返回了 {len(results)} 条结果，但结果内容质量不可靠或可能触发平台安全审核，"
                 "已隐藏。请换用更具体关键词、web_fetch、浏览器或权威来源继续获取证据；"
-                "如果当前确实没有可验证信息，请明确说明无法联网验证，不要编造结果。"
+                "如果当前确实没有可验证信息，请明确说明无法联网验证，不要编造结果。")
             )
 
         output = []

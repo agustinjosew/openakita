@@ -1,6 +1,7 @@
 """Handlers for read-only cloud knowledge-base tools."""
 
 from __future__ import annotations
+from openakita.localization import runtime_english
 
 import asyncio
 import os
@@ -85,11 +86,14 @@ class KnowledgeHandler:
 
     @staticmethod
     def _connector_error(provider: str, code: str) -> dict[str, Any]:
-        names = {PROVIDER_IMA: "腾讯 ima", PROVIDER_BAILIAN: "阿里云百炼"}
+        names = (
+            {PROVIDER_IMA: "Tencent ima", PROVIDER_BAILIAN: "Alibaba Cloud Bailian"}
+            if runtime_english() else {PROVIDER_IMA: "腾讯 ima", PROVIDER_BAILIAN: "阿里云百炼"}
+        )
         messages = {
-            "connector_disabled": f"尚未启用{names[provider]}知识库连接。",
-            "no_knowledge_bases": f"尚未配置{names[provider]}可用的知识检索范围。",
-            "missing_credentials": f"{names[provider]}连接缺少凭据，请在知识库设置中重新连接。",
+            "connector_disabled": (f'The {names[provider]} knowledge connector is not enabled.' if runtime_english() else f"尚未启用{names[provider]}知识库连接。"),
+            "no_knowledge_bases": (f'No knowledge search scope is configured for {names[provider]}.' if runtime_english() else f"尚未配置{names[provider]}可用的知识检索范围。"),
+            "missing_credentials": (f'The {names[provider]} connector lacks credentials. Reconnect in knowledge settings.' if runtime_english() else f"{names[provider]}连接缺少凭据，请在知识库设置中重新连接。"),
         }
         return {
             "success": False,
@@ -184,7 +188,7 @@ class KnowledgeHandler:
                             "is_end": True,
                             "next_cursor": "",
                             "listing_supported": False,
-                            "message": "百炼知识检索服务不提供文件目录浏览，请使用 knowledge_search 检索正文。",
+                            "message": ('Bailian knowledge retrieval does not support browsing file directories. Use knowledge_search to retrieve content.' if runtime_english() else "百炼知识检索服务不提供文件目录浏览，请使用 knowledge_search 检索正文。"),
                         }
                     )
                     connector_results.append({"provider": PROVIDER_BAILIAN, "success": True})
@@ -203,7 +207,7 @@ class KnowledgeHandler:
             return {
                 "success": False,
                 "error_code": "connector_disabled",
-                "message": "尚未启用可用的云知识库连接。",
+                "message": ('No available cloud knowledge connector is enabled.' if runtime_english() else "尚未启用可用的云知识库连接。"),
             }
         providers = [item["provider"] for item in connector_results]
         return {
@@ -268,7 +272,7 @@ class KnowledgeHandler:
             return {
                 "success": False,
                 "error_code": "invalid_request",
-                "message": "知识库搜索关键词不能为空。",
+                "message": ('Knowledge search query cannot be empty.' if runtime_english() else "知识库搜索关键词不能为空。"),
             }
         provider_scope = self._provider_scope(params)
         knowledge_base_id = str(params.get("knowledge_base_id") or "").strip()
@@ -346,7 +350,7 @@ class KnowledgeHandler:
             return {
                 "success": False,
                 "error_code": "connector_disabled",
-                "message": "尚未启用可用的云知识库连接。",
+                "message": ('No available cloud knowledge connector is enabled.' if runtime_english() else "尚未启用可用的云知识库连接。"),
             }
         default_limit = max(configured_limits or [5])
         try:
@@ -447,7 +451,7 @@ class KnowledgeHandler:
             return {
                 "success": False,
                 "error_code": "invalid_request",
-                "message": "读取知识正文需要 media_id 和 knowledge_base_id。",
+                "message": ('Reading knowledge content requires media_id and knowledge_base_id.' if runtime_english() else "读取知识正文需要 media_id 和 knowledge_base_id。"),
                 "external_search_allowed": False,
             }
 
@@ -462,7 +466,7 @@ class KnowledgeHandler:
                     "success": False,
                     "provider": PROVIDER_BAILIAN,
                     "error_code": "search_required",
-                    "message": "请先调用 knowledge_search 获取这份百炼资料的正文切片。",
+                    "message": ('Use knowledge_search first to retrieve text chunks from this Bailian document.' if runtime_english() else "请先调用 knowledge_search 获取这份百炼资料的正文切片。"),
                     "external_search_allowed": False,
                 }
             content = str(cached.get("content") or "")
@@ -472,7 +476,7 @@ class KnowledgeHandler:
                 "knowledge_base_id": knowledge_base_id,
                 "knowledge_base_name": bailian_config["service_name"],
                 "media_id": media_id,
-                "title": cached.get("title") or "未命名资料",
+                "title": cached.get("title") or ('Untitled document' if runtime_english() else "未命名资料"),
                 "content_available": bool(content),
                 "content_scope": "matched_chunks",
                 "content_type": "text/plain",
@@ -495,7 +499,7 @@ class KnowledgeHandler:
             return {
                 "success": False,
                 "error_code": "knowledge_base_not_selected",
-                "message": "只能读取已在设置中选中的知识库。",
+                "message": ('Only knowledge bases selected in settings can be read.' if runtime_english() else "只能读取已在设置中选中的知识库。"),
                 "available_knowledge_bases": config["knowledge_bases"],
                 "external_search_allowed": False,
             }
@@ -508,7 +512,7 @@ class KnowledgeHandler:
             return {
                 "success": False,
                 "error_code": "invalid_request",
-                "message": "读取范围参数必须是整数。",
+                "message": ('Read range parameters must be integers.' if runtime_english() else "读取范围参数必须是整数。"),
                 "external_search_allowed": False,
             }
         try:
@@ -522,7 +526,7 @@ class KnowledgeHandler:
                 return {
                     "success": False,
                     "error_code": "media_not_in_selected_scope",
-                    "message": "未能在指定的已选知识库目录中确认这份资料。",
+                    "message": ('This document could not be verified in the specified selected knowledge base.' if runtime_english() else "未能在指定的已选知识库目录中确认这份资料。"),
                     "external_search_allowed": False,
                 }
             content = await client.read_media_text(
@@ -579,7 +583,7 @@ class KnowledgeHandler:
         return {
             "success": False,
             "error_code": "knowledge_base_not_selected",
-            "message": "只能读取已在设置中选中的知识库。",
+            "message": ('Only knowledge bases selected in settings can be read.' if runtime_english() else "只能读取已在设置中选中的知识库。"),
             "available_knowledge_bases": available,
         }
 
@@ -598,7 +602,7 @@ class KnowledgeHandler:
             return {
                 "success": False,
                 "error_code": "knowledge_base_required",
-                "message": "浏览文件夹或继续分页时需要指定 knowledge_base_id。",
+                "message": ('Browsing folders or continuing pagination requires knowledge_base_id.' if runtime_english() else "浏览文件夹或继续分页时需要指定 knowledge_base_id。"),
                 "available_knowledge_bases": config["knowledge_bases"],
             }
         return None

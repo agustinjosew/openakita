@@ -3434,7 +3434,7 @@ export function ChatView({
         if (!skills.length) {
           setMessages(prev => [...prev, { id: genId(), role: "system", content: t("chat.skillsEmpty", "暂无已安装技能。可在设置 > 高级 > 平台连接中启用技能商店，或使用 /skill install <url> 安装。"), timestamp: Date.now() }]);
         } else {
-          const lines = skills.map((s: any) => `- **${s.name || s.skill_id}**: ${s.description || t("chat.skillsNoDesc", "无描述")} ${s.enabled === false ? t("chat.runtime.skillDisabled") : ""}`);
+          const lines = skills.map((s: any) => `- **${s.name || s.skill_id}**: ${s.description || t("chat.skillsNoDesc")} ${s.enabled === false ? t("chat.runtime.skillDisabled") : ""}`);
           setMessages(prev => [...prev, { id: genId(), role: "system", content: t("chat.runtime.skillsList", { count: skills.length, lines: lines.join("\n") }), timestamp: Date.now() }]);
         }
       }).catch(() => {

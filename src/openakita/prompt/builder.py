@@ -23,6 +23,7 @@ import time as _time
 from collections.abc import Callable
 from datetime import datetime
 from enum import Enum
+from hashlib import sha256
 from importlib import resources
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any, Optional
@@ -2366,22 +2367,18 @@ def _should_inject_rule(rule: object, query_terms: set[str]) -> tuple[bool, str]
     return False, "unrelated"
 
 
-# Phase 5：MEMORY.md 内容进程级缓存。
-# 每轮 build_system_prompt 都会调用 _get_core_memory()，原实现每次都 read_text +
-# 段落级 truncate，对长 MEMORY.md 是非平凡开销，也容易因为字节级差异打破 LLM provider
-# 的 prompt 缓存命中。这里以 (path, mtime_ns, max_chars) 为 key 做内存缓存，文件被
-# 改动时 mtime 变化自然失效，不需要手动 invalidate。
-# - 缓存只有 in-process，不写盘；
-# - 缓存大小受 _CORE_MEMORY_CACHE_MAX 控制，超出后按插入顺序丢弃；
-# - 每条 entry 都同时持有原文 hash，损坏 / 编码异常时静默降级回读盘。
-_CORE_MEMORY_CACHE: dict[tuple[str, int, int, str], str] = {}
+# Cache localized, truncated MEMORY.md text by path, content digest, budget and
+# locale. File timestamps alone cannot distinguish rapid writes or files whose
+# timestamps have been preserved. Read the current text on each call; caching
+# still avoids repeated localization and truncation work.
+_CORE_MEMORY_CACHE: dict[tuple[str, bytes, int, str], str] = {}
 _CORE_MEMORY_CACHE_MAX = 32
 
 
 def _get_core_memory(memory_manager: Optional["MemoryManager"], max_chars: int = 600) -> str:
-    """获取 MEMORY.md 核心记忆（损坏时自动 fallback 到 .bak），带 mtime 失效缓存。
+    """Load core memory with content-based cache invalidation and backup fallback.
 
-    截断策略委托给 ``truncate_memory_md``：按段落拆分，规则段落优先保留。
+    Delegate paragraph-aware truncation to ``truncate_memory_md``.
     """
     from openakita.memory.types import truncate_memory_md
 
@@ -2389,19 +2386,17 @@ def _get_core_memory(memory_manager: Optional["MemoryManager"], max_chars: int =
     if not memory_path:
         return ""
 
+    locale = prompt_locale()
     for path_to_try in [memory_path, memory_path.with_suffix(memory_path.suffix + ".bak")]:
         try:
-            stat = path_to_try.stat()
-        except (FileNotFoundError, OSError):
-            continue
-        cache_key = (str(path_to_try), stat.st_mtime_ns, max_chars, prompt_locale())
-        cached = _CORE_MEMORY_CACHE.get(cache_key)
-        if cached is not None:
-            return cached
-
-        try:
             content = path_to_try.read_text(encoding="utf-8")
-            if prompt_locale() == "en":
+            cache_key = (
+                str(path_to_try), sha256(content.encode("utf-8")).digest(), max_chars, locale
+            )
+            cached = _CORE_MEMORY_CACHE.get(cache_key)
+            if cached is not None:
+                return cached
+            if locale == "en":
                 from .identity_locale import localized_default_text
 
                 content = localized_default_text(content, "MEMORY.md.example", "identity/memory.md")
@@ -2412,12 +2407,7 @@ def _get_core_memory(memory_manager: Optional["MemoryManager"], max_chars: int =
             continue
 
         truncated = truncate_memory_md(content, max_chars)
-        # 按插入顺序丢弃旧条目，避免长期运行下缓存膨胀。
-        # 并发模型：缓存是 in-process dict，GIL 保证单个 key 写入是原子的，
-        # mtime 是 key 的一部分意味着不会读到脏数据。多线程同时触发 eviction
-        # 时可能短暂超过上限或重复 pop 同一 key，都是无害的自纠正情况；
-        # 极罕见的 ``RuntimeError: dictionary changed size during iteration``
-        # 也吞掉，让本次调用走未缓存路径即可。
+        # Bound the process-local cache. Concurrent eviction is best effort.
         if len(_CORE_MEMORY_CACHE) >= _CORE_MEMORY_CACHE_MAX:
             try:
                 oldest_key = next(iter(_CORE_MEMORY_CACHE))

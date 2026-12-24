@@ -1,5 +1,6 @@
 """Regression tests for locale-scoped, non-destructive prompt localization."""
 
+import os
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -85,6 +86,43 @@ def test_memory_cache_isolated_by_locale(tmp_path):
     path.write_text("## User preferences\n\nCustom preference", encoding="utf-8")
     with use_locale("en"):
         assert "Custom preference" in builder._get_core_memory(manager)
+
+
+def test_memory_cache_invalidates_same_size_and_timestamp(tmp_path):
+    path = tmp_path / "MEMORY.md"
+    manager = SimpleNamespace(memory_md_path=path)
+    timestamp = 1_700_000_000_000_000_000
+    path.write_bytes(b"## User preferences\n\nFirst preference")
+    os.utime(path, ns=(timestamp, timestamp))
+    before = path.stat()
+    for locale in ("en", "zh"):
+        with use_locale(locale):
+            assert "First preference" in builder._get_core_memory(manager)
+
+    path.write_bytes(b"## User preferences\n\nOther preference")
+    os.utime(path, ns=(timestamp, timestamp))
+    after = path.stat()
+    assert (after.st_size, after.st_mtime_ns) == (before.st_size, before.st_mtime_ns)
+
+    for locale in ("en", "zh"):
+        with use_locale(locale):
+            result = builder._get_core_memory(manager)
+            assert "Other preference" in result
+            assert "First preference" not in result
+
+
+def test_memory_cache_uses_backup_when_primary_becomes_invalid(tmp_path):
+    path = tmp_path / "MEMORY.md"
+    backup = path.with_suffix(".md.bak")
+    manager = SimpleNamespace(memory_md_path=path)
+    path.write_text("## User preferences\n\nPrimary preference", encoding="utf-8")
+    backup.write_text("## User preferences\n\nBackup preference", encoding="utf-8")
+    with use_locale("en"):
+        assert "Primary preference" in builder._get_core_memory(manager)
+        path.write_bytes(b"\xff")
+        assert "Backup preference" in builder._get_core_memory(manager)
+        path.write_text("## User preferences\n\nRestored preference", encoding="utf-8")
+        assert "Restored preference" in builder._get_core_memory(manager)
 
 
 @pytest.mark.parametrize(

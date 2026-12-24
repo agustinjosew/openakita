@@ -6,6 +6,7 @@ import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { Virtuoso } from "react-virtuoso";
 import appI18n, { setLanguage } from "../i18n";
+import { localizeAgentProfile, matchesAgentProfile } from "../i18n/agentProfiles";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { ProviderIcon } from "../components/ProviderIcon";
 import { AgentIcon, agentIconText } from "../components/AgentIcon";
@@ -1356,7 +1357,11 @@ export function ChatView({
   const [modeMenuOpen, setModeMenuOpen] = useState(false);
   const modeMenuRef = useRef<HTMLDivElement | null>(null);
 
-  const [agentProfiles, setAgentProfiles] = useState<AgentProfile[]>([]);
+  const [rawAgentProfiles, setAgentProfiles] = useState<AgentProfile[]>([]);
+  const agentProfiles = useMemo(
+    () => rawAgentProfiles.map((profile) => localizeAgentProfile(profile, i18n.language)),
+    [rawAgentProfiles, i18n.language],
+  );
   const [selectedAgent, setSelectedAgent] = useState("default");
   const [agentMenuOpen, setAgentMenuOpen] = useState(false);
   const agentMenuRef = useRef<HTMLDivElement | null>(null);
@@ -3305,7 +3310,7 @@ export function ChatView({
       // 与 @ 选择器一致：先精确 id 命中，再宽松匹配 id/name
       const exact = agentProfiles.find((p) => p.id.toLowerCase() === q);
       const candidates = exact ? [exact] : agentProfiles.filter(
-        (p) => p.id.toLowerCase().includes(q) || p.name.toLowerCase().includes(q),
+        (p) => matchesAgentProfile(p, q),
       );
       if (candidates.length === 0) {
         setMessages((prev) => [...prev, {
@@ -7084,7 +7089,7 @@ export function ChatView({
 
     if (atAgentOpen) {
       const q = atAgentFilter;
-      const agents = agentProfiles.filter((a) => a.name.toLowerCase().includes(q) || a.id.toLowerCase().includes(q));
+      const agents = agentProfiles.filter((a) => matchesAgentProfile(a, q));
       const candidateCount = agents.length + atFileSuggestions.length;
       if (e.key === "ArrowDown") { e.preventDefault(); setAtAgentIdx((i) => Math.min(i + 1, Math.max(0, candidateCount - 1))); return; }
       if (e.key === "ArrowUp") { e.preventDefault(); setAtAgentIdx((i) => Math.max(0, i - 1)); return; }
@@ -8007,7 +8012,7 @@ export function ChatView({
           {/* @ Agent / working-directory file mentions */}
           {atAgentOpen && (() => {
             const agents = agentProfiles.filter((a) =>
-              a.name.toLowerCase().includes(atAgentFilter) || a.id.toLowerCase().includes(atAgentFilter),
+              matchesAgentProfile(a, atAgentFilter),
             );
             if (agents.length === 0 && atFileSuggestions.length === 0) return null;
             return (

@@ -125,12 +125,12 @@ const TYPE_COLORS: Record<string, string> = {
   context: "#6b7280",
 };
 
-const SORT_OPTIONS: { value: string; label: string }[] = [
-  { value: "importance_score", label: "重要性" },
-  { value: "created_at", label: "创建时间" },
-  { value: "updated_at", label: "更新时间" },
-  { value: "last_accessed_at", label: "最近访问" },
-  { value: "access_count", label: "访问次数" },
+const SORT_OPTIONS: { value: string; labelKey: string }[] = [
+  { value: "importance_score", labelKey: "memory.sortImportance" },
+  { value: "created_at", labelKey: "memory.sortCreated" },
+  { value: "updated_at", labelKey: "memory.sortUpdated" },
+  { value: "last_accessed_at", labelKey: "memory.sortLastAccessed" },
+  { value: "access_count", labelKey: "memory.sortAccessCount" },
 ];
 
 const PAGE_SIZE = 50;
@@ -691,13 +691,13 @@ export function MemoryView({ serviceRunning, apiBaseUrl = "" }: Props) {
                 onValueChange={v => { setSortBy(v); setPage(0); }}
                 disabled={isSearchMode}
               >
-                <SelectTrigger className="h-9 w-[120px] text-sm" title={isSearchMode ? "搜索结果按相关度排序" : ""}>
+                <SelectTrigger className="h-9 w-[120px] text-sm" title={isSearchMode ? t("memory.sortSearchRelevance") : ""}>
                   <ArrowUpDown size={12} className="mr-1 shrink-0" />
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
                   {SORT_OPTIONS.map(o => (
-                    <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
+                    <SelectItem key={o.value} value={o.value}>{t(o.labelKey)}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>
@@ -707,7 +707,7 @@ export function MemoryView({ serviceRunning, apiBaseUrl = "" }: Props) {
                 size="icon"
                 className="h-9 w-9 shrink-0"
                 disabled={isSearchMode}
-                title={sortOrder === "desc" ? "降序（点击切换升序）" : "升序（点击切换降序）"}
+                title={sortOrder === "desc" ? t("memory.sortDescending") : t("memory.sortAscending")}
                 onClick={() => { setSortOrder(prev => prev === "desc" ? "asc" : "desc"); setPage(0); }}
               >
                 <span style={{ fontSize: 13, fontWeight: 600, opacity: isSearchMode ? 0.4 : 1 }}>
@@ -1124,14 +1124,14 @@ export function MemoryView({ serviceRunning, apiBaseUrl = "" }: Props) {
         return (
           <div className="flex items-center justify-between gap-2 flex-wrap" style={{ fontSize: 13 }}>
             <span className="text-muted-foreground text-xs">
-              共 {totalCount} 条 · 第 {page + 1}/{totalPages} 页
+              {t("memory.pagination", { items: totalCount, page: page + 1, totalPages })}
             </span>
             <div className="flex items-center gap-1">
               <Button variant="outline" size="sm" disabled={page <= 0} onClick={() => setPage(p => p - 1)}>
-                <ChevronLeft size={14} /> 上一页
+                <ChevronLeft size={14} /> {t("memory.previousPage")}
               </Button>
               <Button variant="outline" size="sm" disabled={page >= totalPages - 1} onClick={() => setPage(p => p + 1)}>
-                下一页 <ChevronRight size={14} />
+                {t("memory.nextPage")} <ChevronRight size={14} />
               </Button>
             </div>
           </div>

@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
+import { localizeSystemTask } from "../i18n/systemTasks";
 import {
   IconClock, IconUsers, IconMessageCircle, IconLink, IconAlertCircle,
   DotGreen, DotGray, DotYellow, DotRed, DotBlueProcessing,
@@ -350,7 +351,8 @@ const COMPLETED_STATUSES = new Set(["completed", "failed", "cancelled"]);
 
 export function SchedulerView({ serviceRunning, apiBaseUrl = "" }: { serviceRunning: boolean; apiBaseUrl?: string }) {
   const API_BASE = apiBaseUrl;
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const originalTaskText = useMemo(() => i18n.getFixedT("zh"), [i18n]);
   const [tasks, setTasks] = useState<ScheduledTask[]>([]);
   const [loading, setLoading] = useState(false);
   const [showForm, setShowForm] = useState(false);
@@ -573,14 +575,14 @@ export function SchedulerView({ serviceRunning, apiBaseUrl = "" }: { serviceRunn
     }
     if (searchQuery.trim()) {
       const q = searchQuery.trim().toLowerCase();
-      list = list.filter(t =>
-        t.name.toLowerCase().includes(q) ||
-        (t.reminder_message || "").toLowerCase().includes(q) ||
-        (t.prompt || "").toLowerCase().includes(q)
-      );
+      list = list.filter(task => {
+        const display = localizeSystemTask(task, t, originalTaskText);
+        return [task.name, task.reminder_message || "", task.prompt || "", display.name, display.content]
+          .some(value => value.toLowerCase().includes(q));
+      });
     }
     return list;
-  }, [tasks, activeTab, searchQuery]);
+  }, [tasks, activeTab, searchQuery, t, originalTaskText]);
 
   const tabCounts = useMemo(() => ({
     active: tasks.filter(t => ACTIVE_STATUSES.has(t.status) || (t.status === "disabled" && t.enabled)).length,
@@ -1156,7 +1158,7 @@ export function SchedulerView({ serviceRunning, apiBaseUrl = "" }: { serviceRunn
                     <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                       {statusDot(task.status)}
                       <span className="font-semibold text-sm whitespace-nowrap overflow-hidden text-ellipsis max-w-[200px] sm:max-w-[300px]">
-                        {task.name}
+                        {localizeSystemTask(task, t, originalTaskText).name}
                       </span>
                       {!task.deletable && (
                         <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-4.5 bg-muted/50">{t("scheduler.system")}</Badge>
@@ -1292,7 +1294,7 @@ export function SchedulerView({ serviceRunning, apiBaseUrl = "" }: { serviceRunn
                   {/* Content preview */}
                   {(task.reminder_message || task.prompt) && (
                     <div className="mt-2.5 px-3 py-1.5 rounded-md bg-muted/30 border border-border/50 text-xs leading-5 text-foreground whitespace-pre-wrap break-words max-h-20 overflow-y-auto custom-scrollbar">
-                      {task.reminder_message || task.prompt}
+                      {localizeSystemTask(task, t, originalTaskText).content}
                     </div>
                   )}
 

@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState, useCallback, type ReactNode } fro
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { Virtuoso } from "react-virtuoso";
-import { setLanguage } from "../i18n";
+import appI18n, { setLanguage } from "../i18n";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { ProviderIcon } from "../components/ProviderIcon";
 import { AgentIcon, agentIconText } from "../components/AgentIcon";
@@ -454,7 +454,7 @@ function _applySubAgentStreamEvent(
     case "source_used": {
       const label = String(event.hostname || event.final_url || event.requested_url || "");
       const suffix = event.from_cache ? " (cache)" : "";
-      appendProcessText(`来源 ${label}${suffix}`, "src");
+      appendProcessText(appI18n.t("chat.runtime.source", { label, suffix }), "src");
       break;
     }
     case "mcp_call": {
@@ -466,45 +466,45 @@ function _applySubAgentStreamEvent(
     }
     case "artifact": {
       const label = String(event.name || event.path || event.file_url || "");
-      appendProcessText(`生成文件 ${label}`, "file");
+      appendProcessText(appI18n.t("chat.runtime.artifact", { label }), "file");
       break;
     }
     case "security_confirm": {
-      appendProcessText(`等待安全确认: ${String(event.tool || event.confirm_id || "")}`, "sec");
+      appendProcessText(appI18n.t("chat.runtime.securityPending", { tool: String(event.tool || event.confirm_id || "") }), "sec");
       break;
     }
     case "budget_warning":
-      appendProcessText(String(event.message || event.level || "任务预算接近限制"), "bud");
+      appendProcessText(String(event.message || event.level || appI18n.t("chat.runtime.budgetNear")), "bud");
       break;
     case "budget_exceeded":
-      appendProcessText(String(event.message || "任务预算已用尽"), "bud");
+      appendProcessText(String(event.message || appI18n.t("chat.runtime.budgetExhausted")), "bud");
       break;
     case "task_checkpoint":
-      appendProcessText(String(event.summary || event.next_step_hint || "已保存任务检查点"), "chk");
+      appendProcessText(String(event.summary || event.next_step_hint || appI18n.t("chat.runtime.checkpointSaved")), "chk");
       break;
     case "todo_created": {
       const plan = _asRecord(event.plan);
-      appendProcessText(String(plan.title || plan.summary || "已创建待办计划"), "todo");
+      appendProcessText(String(plan.title || plan.summary || appI18n.t("chat.runtime.todoCreated")), "todo");
       break;
     }
     case "todo_step_updated":
-      appendProcessText(String(event.result || event.status || "待办步骤已更新"), "todo");
+      appendProcessText(String(event.result || event.status || appI18n.t("chat.runtime.todoUpdated")), "todo");
       break;
     case "todo_completed":
-      appendProcessText("待办计划已完成", "todo");
+      appendProcessText(appI18n.t("chat.runtime.todoCompleted"), "todo");
       break;
     case "todo_cancelled":
-      appendProcessText("待办计划已取消", "todo");
+      appendProcessText(appI18n.t("chat.runtime.todoCancelled"), "todo");
       break;
     case "death_switch":
-      appendProcessText(String(event.reason || "自保护状态已变化"), "sec");
+      appendProcessText(String(event.reason || appI18n.t("chat.runtime.protectionChanged")), "sec");
       break;
     case "ask_user":
-      appendProcessText(`等待用户输入: ${String(event.question || "")}`, "ask");
+      appendProcessText(appI18n.t("chat.runtime.waitingInput", { question: String(event.question || "") }), "ask");
       next = { ...next, current_tool_summary: String(event.question || "") };
       break;
     case "error":
-      appendProcessText(String(event.message || "子 Agent 出错"), "err");
+      appendProcessText(String(event.message || appI18n.t("chat.runtime.subAgentError")), "err");
       next = { ...next, status: "error", current_tool_summary: String(event.message || "") };
       break;
     case "done":
@@ -3243,26 +3243,26 @@ export function ChatView({
   // ── 斜杠命令定义 ──
   const slashCommands: SlashCommand[] = useMemo(() => {
     const cmds: SlashCommand[] = [
-    { id: "model", label: "切换模型", description: "选择使用的 LLM 端点", action: (args) => {
+    { id: "model", label: t("chat.runtime.slashModel"), description: t("chat.runtime.slashModelDesc"), action: (args) => {
       if (args && endpoints.find((e) => e.name === args)) {
         setSelectedEndpoint(args);
-        setMessages((prev) => [...prev, { id: genId(), role: "system", content: `已切换到端点: ${args}`, timestamp: Date.now() }]);
+        setMessages((prev) => [...prev, { id: genId(), role: "system", content: t("chat.runtime.endpointSwitched", { args }), timestamp: Date.now() }]);
       } else {
         const names = ["auto", ...endpoints.map((e) => e.name)];
-        setMessages((prev) => [...prev, { id: genId(), role: "system", content: `可用端点: ${names.join(", ")}\n用法: /model <端点名>`, timestamp: Date.now() }]);
+        setMessages((prev) => [...prev, { id: genId(), role: "system", content: t("chat.runtime.endpointList", { names: names.join(", ") }), timestamp: Date.now() }]);
       }
     }},
-    { id: "plan", label: "计划模式", description: "开启/关闭 Plan 模式，先计划再执行", action: () => {
+    { id: "plan", label: t("chat.runtime.slashPlan"), description: t("chat.runtime.slashPlanDesc"), action: () => {
       const next = chatMode === "plan" ? "agent" : "plan";
       setChatMode(next);
-      setMessages((prev) => [...prev, { id: genId(), role: "system", content: next === "plan" ? "已开启 Plan 模式" : "已关闭 Plan 模式", timestamp: Date.now() }]);
+      setMessages((prev) => [...prev, { id: genId(), role: "system", content: next === "plan" ? t("chat.runtime.planOn") : t("chat.runtime.planOff"), timestamp: Date.now() }]);
     }},
-    { id: "ask", label: "问答模式", description: "开启/关闭 Ask 模式，仅问答不执行工具", action: () => {
+    { id: "ask", label: t("chat.runtime.slashAsk"), description: t("chat.runtime.slashAskDesc"), action: () => {
       const next = chatMode === "ask" ? "agent" : "ask";
       setChatMode(next);
-      setMessages((prev) => [...prev, { id: genId(), role: "system", content: next === "ask" ? "已开启问答模式（仅问答，不执行工具）" : "已退出问答模式", timestamp: Date.now() }]);
+      setMessages((prev) => [...prev, { id: genId(), role: "system", content: next === "ask" ? t("chat.runtime.askOn") : t("chat.runtime.askOff"), timestamp: Date.now() }]);
     }},
-    { id: "clear", label: "清空对话", description: "清除当前对话的所有消息", action: () => {
+    { id: "clear", label: t("chat.runtime.slashClear"), description: t("chat.runtime.slashClearDesc"), action: () => {
       setMessages([]);
       if (activeConvId) {
         safeFetch(`${apiBase}/api/chat/clear`, {
@@ -3272,32 +3272,32 @@ export function ChatView({
         }).catch(() => {});
       }
     }},
-    { id: "skill", label: "使用技能", description: "调用已安装的技能（发送 /skill:<技能名> 触发）", action: (args) => {
+    { id: "skill", label: t("chat.runtime.slashSkill"), description: t("chat.runtime.slashSkillDesc"), action: (args) => {
       if (args) {
-        setInputValue(`请使用技能「${args}」来帮我：`);
+        setInputValue(t("chat.runtime.useSkill", { args }));
       } else {
-        setMessages((prev) => [...prev, { id: genId(), role: "system", content: "用法: /skill <技能名>，如 /skill web-search。在消息中提及技能名即可触发。", timestamp: Date.now() }]);
+        setMessages((prev) => [...prev, { id: genId(), role: "system", content: t("chat.runtime.skillUsage"), timestamp: Date.now() }]);
       }
     }},
-    { id: "persona", label: "切换角色", description: "切换 Agent 的人格预设", action: (args) => {
+    { id: "persona", label: t("chat.runtime.slashPersona"), description: t("chat.runtime.slashPersonaDesc"), action: (args) => {
       if (args) {
-        setMessages((prev) => [...prev, { id: genId(), role: "system", content: `角色切换请在「设置 → 灵魂与意志」中修改 PERSONA_NAME 为 "${args}"`, timestamp: Date.now() }]);
+        setMessages((prev) => [...prev, { id: genId(), role: "system", content: t("chat.runtime.personaSwitch", { args }), timestamp: Date.now() }]);
       } else {
-        setMessages((prev) => [...prev, { id: genId(), role: "system", content: "可用角色: default, business, tech_expert, butler, girlfriend, boyfriend, family, jarvis\n用法: /persona <角色ID>", timestamp: Date.now() }]);
+        setMessages((prev) => [...prev, { id: genId(), role: "system", content: t("chat.runtime.personaList"), timestamp: Date.now() }]);
       }
     }},
-    { id: "agent", label: "切换 Agent", description: "切换当前会话的 Agent", action: (args) => {
+    { id: "agent", label: t("chat.runtime.slashAgent"), description: t("chat.runtime.slashAgentDesc"), action: (args) => {
       // 真切换：直接写 selectedAgent（下一条消息会随 chat 请求带上 agent_profile_id
       // 由后端 _apply_agent_profile 写入 session.context，与 IM `/切换` 语义对齐）。
       const trimmed = (args || "").trim();
       if (!trimmed) {
         const lines = agentProfiles.map((p) => {
-          const marker = p.id === selectedAgent ? " ⬅️ 当前" : "";
+          const marker = p.id === selectedAgent ? t("chat.runtime.agentCurrent") : "";
           return `- \`${p.id}\` — ${agentIconText(p.icon)} ${p.name}: ${p.description}${marker}`;
         });
         const body = lines.length
-          ? `**可用 Agent**（共 ${agentProfiles.length} 个）：\n${lines.join("\n")}\n\n用法：\`/agent <agent_id>\``
-          : "暂无可用 Agent。请检查 Agent 配置或稍后再试。";
+          ? t("chat.runtime.agentList", { count: agentProfiles.length, lines: lines.join("\n") })
+          : t("chat.runtime.agentsNone");
         setMessages((prev) => [...prev, { id: genId(), role: "system", content: body, timestamp: Date.now() }]);
         return;
       }
@@ -3310,7 +3310,7 @@ export function ChatView({
       if (candidates.length === 0) {
         setMessages((prev) => [...prev, {
           id: genId(), role: "system",
-          content: `❌ 未找到 Agent \`${trimmed}\`。\n发送 \`/agent\` 不带参数可以查看所有 Agent。`,
+          content: t("chat.runtime.agentMissing", { id: trimmed }),
           timestamp: Date.now(),
         }]);
         return;
@@ -3319,7 +3319,7 @@ export function ChatView({
         const lines = candidates.map((p) => `- \`${p.id}\` — ${agentIconText(p.icon)} ${p.name}`);
         setMessages((prev) => [...prev, {
           id: genId(), role: "system",
-          content: `🔍 匹配到 ${candidates.length} 个 Agent，请用更精确的 id：\n${lines.join("\n")}`,
+          content: t("chat.runtime.agentMatches", { count: candidates.length, lines: lines.join("\n") }),
           timestamp: Date.now(),
         }]);
         return;
@@ -3328,7 +3328,7 @@ export function ChatView({
       if (target.id === selectedAgent) {
         setMessages((prev) => [...prev, {
           id: genId(), role: "system",
-          content: `ℹ️ 当前已是 ${agentIconText(target.icon)} **${target.name}**`,
+          content: t("chat.runtime.agentAlready", { icon: agentIconText(target.icon), name: target.name }),
           timestamp: Date.now(),
         }]);
         return;
@@ -3336,67 +3336,67 @@ export function ChatView({
       setSelectedAgent(target.id);
       setMessages((prev) => [...prev, {
         id: genId(), role: "system",
-        content: `✅ 已切换到 ${agentIconText(target.icon)} **${target.name}** (\`${target.id}\`)`,
+        content: t("chat.runtime.agentSwitched", { icon: agentIconText(target.icon), name: target.name, id: target.id }),
         timestamp: Date.now(),
       }]);
     }},
-    { id: "agents", label: "查看 Agent 列表", description: "显示可用的 Agent 列表", action: () => {
+    { id: "agents", label: t("chat.runtime.slashAgents"), description: t("chat.runtime.slashAgentsDesc"), action: () => {
       if (!agentProfiles.length) {
-        setMessages((prev) => [...prev, { id: genId(), role: "system", content: "暂无可用 Agent。请检查 Agent 配置或稍后再试。", timestamp: Date.now() }]);
+        setMessages((prev) => [...prev, { id: genId(), role: "system", content: t("chat.runtime.agentsNone"), timestamp: Date.now() }]);
         return;
       }
       const lines = agentProfiles.map((p) => {
-        const marker = p.id === selectedAgent ? " ⬅️ 当前" : "";
+        const marker = p.id === selectedAgent ? t("chat.runtime.agentCurrent") : "";
         return `- \`${p.id}\` — ${agentIconText(p.icon)} ${p.name}: ${p.description}${marker}`;
       });
       setMessages((prev) => [...prev, {
         id: genId(), role: "system",
-        content: `**可用 Agent**（共 ${agentProfiles.length} 个）：\n${lines.join("\n")}\n\n切换：\`/agent <agent_id>\``,
+        content: t("chat.runtime.agentListSwitch", { count: agentProfiles.length, lines: lines.join("\n") }),
         timestamp: Date.now(),
       }]);
     }},
-    { id: "org", label: "组织模式", description: "切换到组织编排模式，向组织下命令", action: (args) => {
+    { id: "org", label: t("chat.runtime.slashOrg"), description: t("chat.runtime.slashOrgDesc"), action: (args) => {
       if (args === "off" || args === "关闭") {
         setOrgMode(false);
         setSelectedOrgId(null);
         setSelectedOrgNodeId(null);
-        setMessages((prev) => [...prev, { id: genId(), role: "system", content: "已退出组织模式", timestamp: Date.now() }]);
+        setMessages((prev) => [...prev, { id: genId(), role: "system", content: t("chat.runtime.orgExited"), timestamp: Date.now() }]);
       } else if (args) {
         const match = orgList.find(o => o.name.includes(args) || o.id === args);
         if (match) {
           setOrgMode(true);
           setSelectedOrgId(match.id);
           setSelectedOrgNodeId(null);
-          setMessages((prev) => [...prev, { id: genId(), role: "system", content: `已切换到组织: ${match.icon} ${match.name}`, timestamp: Date.now() }]);
+          setMessages((prev) => [...prev, { id: genId(), role: "system", content: t("chat.runtime.orgSwitched", { icon: match.icon, name: match.name }), timestamp: Date.now() }]);
         } else {
           setMessages((prev) => [...prev, { id: genId(), role: "system", content: `未找到组织「${args}」。可用组织: ${orgList.map(o => o.name).join(", ") || "无"}`, timestamp: Date.now() }]);
         }
       } else {
-        const names = orgList.map(o => `${o.icon} ${o.name}`).join("\n") || "（暂无组织）";
+        const names = orgList.map(o => `${o.icon} ${o.name}`).join("\n") || t("chat.runtime.orgNone");
         setMessages((prev) => [...prev, { id: genId(), role: "system", content: `组织模式 ${orgMode ? "已开启" : "已关闭"}\n可用组织:\n${names}\n\n用法: /org <组织名> 或 /org off`, timestamp: Date.now() }]);
       }
     }},
-    { id: "thinking", label: "深度思考", description: "设置思考模式 (on/off/auto)", action: (args) => {
+    { id: "thinking", label: t("chat.runtime.slashThinking"), description: t("chat.runtime.slashThinkingDesc"), action: (args) => {
       const mode = args?.toLowerCase().trim();
       if (mode === "on" || mode === "off" || mode === "auto") {
         setThinkingMode(mode);
-        const label = { on: "开启", off: "关闭", auto: "自动" }[mode];
-        setMessages((prev) => [...prev, { id: genId(), role: "system", content: `思考模式已设置为: ${label}`, timestamp: Date.now() }]);
+        const label = { on: t("chat.runtime.enabled"), off: t("chat.runtime.disabled"), auto: t("chat.runtime.auto") }[mode];
+        setMessages((prev) => [...prev, { id: genId(), role: "system", content: t("chat.runtime.thinkingModeSet", { label }), timestamp: Date.now() }]);
       } else {
-        const currentLabel = { on: "开启", off: "关闭", auto: "自动" }[thinkingMode];
-        setMessages((prev) => [...prev, { id: genId(), role: "system", content: `当前思考模式: ${currentLabel}\n用法: /thinking on|off|auto`, timestamp: Date.now() }]);
+        const currentLabel = { on: t("chat.runtime.enabled"), off: t("chat.runtime.disabled"), auto: t("chat.runtime.auto") }[thinkingMode];
+        setMessages((prev) => [...prev, { id: genId(), role: "system", content: t("chat.runtime.thinkingModeCurrent", { label: currentLabel }), timestamp: Date.now() }]);
       }
     }},
-    { id: "thinking_depth", label: "思考程度", description: "设置思考程度 (low/medium/high/max)", action: (args) => {
+    { id: "thinking_depth", label: t("chat.runtime.slashThinkingdepth"), description: t("chat.runtime.slashThinkingdepthDesc"), action: (args) => {
       const depth = args?.toLowerCase().trim();
       const normalizedDepth = depth === "xhigh" ? "max" : depth;
       if (normalizedDepth === "low" || normalizedDepth === "medium" || normalizedDepth === "high" || normalizedDepth === "max") {
         setThinkingDepth(normalizedDepth);
-        const label = { low: "低", medium: "中", high: "高", max: "最大" }[normalizedDepth];
-        setMessages((prev) => [...prev, { id: genId(), role: "system", content: `思考程度已设置为: ${label}`, timestamp: Date.now() }]);
+        const label = { low: t("chat.runtime.low"), medium: t("chat.runtime.medium"), high: t("chat.runtime.high"), max: t("chat.runtime.max") }[normalizedDepth];
+        setMessages((prev) => [...prev, { id: genId(), role: "system", content: t("chat.runtime.thinkingDepthSet", { label }), timestamp: Date.now() }]);
       } else {
-        const currentLabel = { low: "低", medium: "中", high: "高", max: "最大" }[thinkingDepth];
-        setMessages((prev) => [...prev, { id: genId(), role: "system", content: `当前思考程度: ${currentLabel}\n用法: /thinking_depth low|medium|high|max`, timestamp: Date.now() }]);
+        const currentLabel = { low: t("chat.runtime.low"), medium: t("chat.runtime.medium"), high: t("chat.runtime.high"), max: t("chat.runtime.max") }[thinkingDepth];
+        setMessages((prev) => [...prev, { id: genId(), role: "system", content: t("chat.runtime.thinkingDepthCurrent", { label: currentLabel }), timestamp: Date.now() }]);
       }
     }},
     { id: "export", label: t("chat.exportLabel", "导出会话"), description: t("chat.exportDesc", "导出当前对话 (md/json)"), action: async (args) => {
@@ -3419,13 +3419,13 @@ export function ChatView({
             setMessages(prev => [...prev, { id: genId(), role: "system", content: t("chat.memoryEmpty", "暂无记忆条目。AI 会在对话中自动学习和记忆。"), timestamp: Date.now() }]);
           } else {
             const lines = entries.slice(0, 15).map((e: any, i: number) => `${i + 1}. ${(e.content || e.text || "").slice(0, 100)}`);
-            setMessages(prev => [...prev, { id: genId(), role: "system", content: `**记忆条目** (${entries.length} 条)：\n${lines.join("\n")}`, timestamp: Date.now() }]);
+            setMessages(prev => [...prev, { id: genId(), role: "system", content: t("chat.runtime.memoryList", { count: entries.length, lines: lines.join("\n") }), timestamp: Date.now() }]);
           }
         }).catch(() => {
           setMessages(prev => [...prev, { id: genId(), role: "system", content: t("chat.memoryLoadFail", "无法加载记忆条目，请确认服务已启动。"), timestamp: Date.now() }]);
         });
       } else {
-        setMessages(prev => [...prev, { id: genId(), role: "system", content: "用法: /memory [list]", timestamp: Date.now() }]);
+        setMessages(prev => [...prev, { id: genId(), role: "system", content: t("chat.runtime.memoryUsage"), timestamp: Date.now() }]);
       }
     }},
     { id: "skills", label: t("chat.skillsCmd", "技能管理"), description: t("chat.skillsCmdDesc", "查看已安装的技能列表"), action: () => {
@@ -3434,36 +3434,36 @@ export function ChatView({
         if (!skills.length) {
           setMessages(prev => [...prev, { id: genId(), role: "system", content: t("chat.skillsEmpty", "暂无已安装技能。可在设置 > 高级 > 平台连接中启用技能商店，或使用 /skill install <url> 安装。"), timestamp: Date.now() }]);
         } else {
-          const lines = skills.map((s: any) => `- **${s.name || s.skill_id}**: ${s.description || t("chat.skillsNoDesc", "无描述")} ${s.enabled === false ? "(已禁用)" : ""}`);
-          setMessages(prev => [...prev, { id: genId(), role: "system", content: `**已安装技能** (${skills.length})：\n${lines.join("\n")}`, timestamp: Date.now() }]);
+          const lines = skills.map((s: any) => `- **${s.name || s.skill_id}**: ${s.description || t("chat.skillsNoDesc", "无描述")} ${s.enabled === false ? t("chat.runtime.skillDisabled") : ""}`);
+          setMessages(prev => [...prev, { id: genId(), role: "system", content: t("chat.runtime.skillsList", { count: skills.length, lines: lines.join("\n") }), timestamp: Date.now() }]);
         }
       }).catch(() => {
         setMessages(prev => [...prev, { id: genId(), role: "system", content: t("chat.skillsLoadFail", "无法加载技能列表。"), timestamp: Date.now() }]);
       });
     }},
-    { id: "unlock", label: "解除只读", description: "解除只读保护，恢复 Agent 写入能力", action: () => {
+    { id: "unlock", label: t("chat.runtime.slashUnlock"), description: t("chat.runtime.slashUnlockDesc"), action: () => {
       safeFetch(`${apiBase}/api/config/security/death-switch/reset`, { method: "POST" })
         .then(() => {
           setDeathSwitchActive(false);
-          setMessages((prev) => [...prev, { id: genId(), role: "system", content: "只读保护已解除，Agent 可以继续执行写入操作。", timestamp: Date.now() }]);
+          setMessages((prev) => [...prev, { id: genId(), role: "system", content: t("chat.runtime.readOnlyReleased"), timestamp: Date.now() }]);
         })
         .catch(() => {
-          setMessages((prev) => [...prev, { id: genId(), role: "system", content: "重置失败，请检查后端服务状态。", timestamp: Date.now() }]);
+          setMessages((prev) => [...prev, { id: genId(), role: "system", content: t("chat.runtime.resetFailed"), timestamp: Date.now() }]);
         });
     }},
-    { id: "help", label: "帮助", description: "显示可用命令列表", action: () => {} },
+    { id: "help", label: t("chat.runtime.slashHelp"), description: t("chat.runtime.slashHelpDesc"), action: () => {} },
   ];
     const helpCmd = cmds.find((c) => c.id === "help");
     if (helpCmd) {
       helpCmd.action = () => {
         const lines = cmds.map((c) => `- \`/${c.id}\` — ${c.description}`).join("\n");
         setMessages((prev) => [...prev, {
-          id: genId(), role: "system", content: `**可用命令：**\n${lines}`, timestamp: Date.now(),
+          id: genId(), role: "system", content: t("chat.runtime.commandsList", { lines }), timestamp: Date.now(),
         }]);
       };
     }
     return cmds;
-  }, [endpoints, chatMode, orgList, orgMode, thinkingMode, thinkingDepth, activeConvId, apiBase, agentProfiles, selectedAgent]);
+  }, [endpoints, chatMode, orgList, orgMode, thinkingMode, thinkingDepth, activeConvId, apiBase, agentProfiles, selectedAgent, t]);
 
   // ── 新建对话 ──
   const newConversation = useCallback((workingDirectory?: string) => {
@@ -5441,23 +5441,23 @@ export function ChatView({
                   ]);
                 };
                 if (exitReason === "user_cancelled" || exitReason === "cancelled") {
-                  const lines = ["⏸️ 任务已停止"];
-                  if (summary) lines.push(`已完成：${summary}`);
-                  if (hint) lines.push(`继续提示：${hint}`);
-                  else lines.push("如需继续，回复\"继续\"即可让我接力。");
+                  const lines = [t("chat.runtime.taskStopped")];
+                  if (summary) lines.push(t("chat.runtime.completed", { summary }));
+                  if (hint) lines.push(t("chat.runtime.resumeHint", { hint }));
+                  else lines.push(t("chat.runtime.resumeReply"));
                   renderSystemMessage(lines);
                 } else if (exitReason === "loop_terminated") {
                   // P5.3 失败原因卡片：循环检测 / 工具预算 / token 异常等异常终止。
                   // 与 ErrorCard 区分 — ErrorCard 处理 LLM 调用层错误，这里是
                   // 任务级"为什么停下来"的归因。
-                  const lines = ["⚠️ 任务异常终止"];
-                  if (summary) lines.push(`原因：${summary}`);
-                  if (hint) lines.push(`建议：${hint}`);
+                  const lines = [t("chat.runtime.taskTerminated")];
+                  if (summary) lines.push(t("chat.runtime.reason", { summary }));
+                  if (hint) lines.push(t("chat.runtime.suggestion", { hint }));
                   renderSystemMessage(lines);
                 } else if (exitReason === "max_iterations") {
-                  const lines = ["⚠️ 已达迭代上限"];
-                  if (summary) lines.push(`原因：${summary}`);
-                  if (hint) lines.push(`建议：${hint}`);
+                  const lines = [t("chat.runtime.iterationLimit")];
+                  if (summary) lines.push(t("chat.runtime.reason", { summary }));
+                  if (hint) lines.push(t("chat.runtime.suggestion", { hint }));
                   renderSystemMessage(lines);
                 }
                 continue;
@@ -5472,24 +5472,21 @@ export function ChatView({
                 const renewed = Boolean((event as any).renewed || false);
                 const pct = Math.round(ratio * 100);
                 let dimLabel = dimension;
-                if (dimension === "duration") dimLabel = "任务时长";
-                else if (dimension === "tokens") dimLabel = "Token 用量";
-                else if (dimension === "tool_calls") dimLabel = "工具调用次数";
-                else if (dimension === "iterations") dimLabel = "迭代次数";
-                else if (dimension === "cost_usd" || dimension === "cost") dimLabel = "成本";
+                if (dimension === "duration") dimLabel = t("chat.runtime.duration");
+                else if (dimension === "tokens") dimLabel = t("chat.runtime.tokens");
+                else if (dimension === "tool_calls") dimLabel = t("chat.runtime.toolCalls");
+                else if (dimension === "iterations") dimLabel = t("chat.runtime.iterations");
+                else if (dimension === "cost_usd" || dimension === "cost") dimLabel = t("chat.runtime.cost");
                 let noticeText = "";
                 if (renewed) {
                   noticeText =
-                    `${dimLabel}已超出预算（${pct}%），但任务仍在持续产出工具调用 / token，` +
-                    `系统已允许它继续推进。如需停止任务，可点击下方"停止"按钮。`;
+                    t("chat.runtime.budgetRenewed", { dimLabel, pct });
                 } else if (level === "downgrade") {
                   noticeText =
-                    `${dimLabel}已用至 ${pct}%，接近你设置的上限。任务仍在继续，之后可能会暂停等待你确认。` +
-                    `如需让任务自然结束，可主动让我"基于已有进展给出阶段性结论"。`;
+                    t("chat.runtime.budgetDowngrade", { dimLabel, pct });
                 } else {
                   noticeText =
-                    `${dimLabel}已用至 ${pct}%。任务仍在继续，无需操作；` +
-                    `如已经获得足够信息，可直接告诉我"基于已有进展收尾"。`;
+                    t("chat.runtime.budgetWarning", { dimLabel, pct });
                 }
                 updateMessages((prev) => [
                   ...prev,
@@ -6133,7 +6130,7 @@ export function ChatView({
       safeFetch(`${apiBaseRef.current}/api/v2/orgs/${orgId}/commands/${commandId}/cancel`, {
         method: "POST",
       }).catch(() => {
-        notifyError("组织命令停止请求失败，请稍后重试");
+        notifyError(t("chat.runtime.stopOrgFailed"));
       });
       return;
     }
@@ -8570,10 +8567,10 @@ export function ChatView({
                     <button
                       data-slot="stop"
                       type="button"
-                      aria-label={orgCommandPending ? "停止组织命令" : t("chat.stopGeneration")}
+                      aria-label={orgCommandPending ? t("chat.runtime.stopOrg") : t("chat.stopGeneration")}
                       onClick={handleCancelTask}
                       className="chatInputSendBtn chatInputStopBtn"
-                      title={orgCommandPending ? "停止组织命令" : t("chat.stopGeneration")}
+                      title={orgCommandPending ? t("chat.runtime.stopOrg") : t("chat.stopGeneration")}
                     >
                       <IconStop size={14} />
                     </button>

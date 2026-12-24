@@ -102,6 +102,18 @@ jobs:
               - '.github/workflows/ci.yml'
               - 'openakita-plugin-sdk/**'
 
+  localization:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - name: Check locale contracts and inventory tracked text
+        run: python scripts/check_localization.py
+      - name: Test localization audit
+        run: python -m unittest discover -s tests/unit -p test_localization_audit.py
+
   python_lint:
     needs: [changes]
     if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.python == 'true'

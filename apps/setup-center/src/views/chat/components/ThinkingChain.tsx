@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { useTranslation } from "react-i18next";
+import i18n from "../../../i18n";
 import type { ChainGroup, ChainEntry, ChatToolCall } from "../utils/chatTypes";
 import {
   IconChevronRight, IconCheck, IconX, IconLoader, IconCircle,
@@ -12,7 +13,7 @@ const TOOL_RESULT_PREVIEW_CHAR_LIMIT = 120_000;
 
 function previewLongText(text: string, limit = TOOL_RESULT_PREVIEW_CHAR_LIMIT): string {
   if (text.length <= limit) return text;
-  return `${text.slice(0, limit)}\n\n... 已截断 ${text.length - limit} 字符（总计 ${text.length} 字符）。`;
+  return `${text.slice(0, limit)}\n\n${i18n.t("chat.toolResultTruncated", { hidden: text.length - limit, total: text.length })}`;
 }
 
 // ── ThinkingBlock: legacy bubble mode ──

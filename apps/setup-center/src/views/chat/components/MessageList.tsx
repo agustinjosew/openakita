@@ -640,7 +640,7 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
                   opacity: loadingOlder ? 0.7 : 1,
                 }}
               >
-                {loadingOlder ? "正在加载更早消息..." : "加载更早消息"}
+                {loadingOlder ? t("chat.loadingOlderMessages") : t("chat.loadOlderMessages")}
               </button>
             </div>
           )}
@@ -657,7 +657,7 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
                 alignItems: "center",
                 gap: 8,
               }}>
-                <span>已隐藏更早的 {renderWindow.hiddenCount} 条消息以保持流式显示流畅</span>
+                <span>{t("chat.hiddenOlderMessages", { count: renderWindow.hiddenCount })}</span>
                 <button
                   type="button"
                   onClick={() => setRenderAllMessages(true)}
@@ -670,7 +670,7 @@ export const MessageList = forwardRef<MessageListHandle, MessageListProps>(funct
                     fontSize: 12,
                   }}
                 >
-                  显示已隐藏消息
+                  {t("chat.showHiddenMessages")}
                 </button>
               </div>
             </div>

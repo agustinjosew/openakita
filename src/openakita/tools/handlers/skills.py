@@ -32,6 +32,8 @@ from ...core._tool_runtime import MAX_TOOL_RESULT_CHARS, OVERFLOW_MARKER, save_o
 from ...core.policy_v2 import ApprovalClass
 from ...skills.catalog import SKILL_INSTRUCTION_ADVISORY
 from ...skills.events import SkillEvent
+from ...skills.metadata_locale import skill_description, skill_display_name, skill_label
+from ...localization import active_locale
 from ...skills.exposure import build_skill_exposure
 
 if TYPE_CHECKING:
@@ -160,6 +162,8 @@ class SkillsHandler:
         verbose = bool(params.get("verbose", False))
         include_paths = bool(params.get("include_paths", False))
         all_skills = self.agent.skill_registry.list_all(include_disabled=True)
+        if not all_skills and active_locale() == "en":
+            return "No installed skills. Use get_skill_info for exact skill paths."
         if not all_skills:
             return (
                 "当前没有已安装的技能\n\n"
@@ -187,7 +191,17 @@ class SkillsHandler:
             "需要准确路径时优先用 `get_skill_info(skill_name)`，或显式传 `include_paths: true`。\n\n"
         )
 
+        if active_locale() == "en":
+            output = (
+                f"Installed {len(all_skills)} skills ({enabled_total} preloaded, "
+                f"{len(discoverable_external)} discoverable, {len(disabled_external)} disabled):\n\n"
+                'Use list_skills({"verbose": true}) for full descriptions, '
+                "or get_skill_info(skill_name) for exact paths.\n\n"
+            )
+
         def display_name(skill) -> str:
+            if active_locale() == "en":
+                return skill_display_name(skill)
             official = getattr(skill, "marketplace_name", None)
             if isinstance(official, str) and official:
                 return f"{official} ({skill.skill_id})"
@@ -195,7 +209,7 @@ class SkillsHandler:
             return f"{skill.name} ({zh_name})" if zh_name else skill.name
 
         def short_desc(skill, limit: int = 80) -> str:
-            desc = (getattr(skill, "description", "") or "").split("\n")[0].strip()
+            desc = skill_description(skill).split("\n")[0].strip()
             when = (getattr(skill, "when_to_use", "") or "").strip()
             text = when or desc
             if len(text) > limit:
@@ -214,12 +228,12 @@ class SkillsHandler:
             return ", ".join(parts)
 
         if system_skills:
-            output += f"**系统技能 ({len(system_skills)})** [全部启用]:\n"
+            output += skill_label(f"**System skills ({len(system_skills)})** [all enabled]:\n", f"**系统技能 ({len(system_skills)})** [全部启用]:\n")
             for skill in system_skills:
-                auto = "自动" if not skill.disable_model_invocation else "手动"
+                auto = skill_label("automatic", "自动") if not skill.disable_model_invocation else skill_label("manual", "手动")
                 output += f"- {display_name(skill)} [{auto}]"
                 if verbose:
-                    output += f" - {skill.description}"
+                    output += f" - {skill_description(skill)}"
                 else:
                     hint = short_desc(skill)
                     if hint:
@@ -228,34 +242,33 @@ class SkillsHandler:
             output += "\n"
 
         if enabled_external:
-            output += f"**已启用外部技能 ({len(enabled_external)})**:\n"
+            output += skill_label(f"**Enabled external skills ({len(enabled_external)})**:\n", f"**已启用外部技能 ({len(enabled_external)})**:\n")
             for skill in enabled_external:
-                auto = "自动" if not skill.disable_model_invocation else "手动"
+                auto = skill_label("automatic", "自动") if not skill.disable_model_invocation else skill_label("manual", "手动")
                 output += f"- {display_name(skill)} [{auto}]"
-                hint = skill.description if verbose else short_desc(skill)
+                hint = skill_description(skill) if verbose else short_desc(skill)
                 if hint:
                     output += f" - {hint}"
                 output += f"\n  {exposure_suffix(skill)}\n\n"
 
         if discoverable_external:
             output += (
-                f"**可发现技能 ({len(discoverable_external)})** "
-                "[未预加载 — 使用 get_skill_info(skill_name) 加载指令后即可使用]:\n"
+                skill_label(f"**Discoverable skills ({len(discoverable_external)})** [not preloaded; use get_skill_info(skill_name)]:\n", f"**可发现技能 ({len(discoverable_external)})** [未预加载 — 使用 get_skill_info(skill_name) 加载指令后即可使用]:\n")
             )
             for skill in discoverable_external:
-                output += f"- {display_name(skill)} [可发现]"
-                hint = skill.description if verbose else short_desc(skill)
+                output += f"- {display_name(skill)} [{skill_label('discoverable', '可发现')}]"
+                hint = skill_description(skill) if verbose else short_desc(skill)
                 if hint:
                     output += f" - {hint}"
                 output += f"\n  {exposure_suffix(skill)}\n\n"
 
         if disabled_external:
             output += (
-                f"**已禁用外部技能 ({len(disabled_external)})** [需在技能面板启用后才可使用]:\n"
+                skill_label(f"**Disabled external skills ({len(disabled_external)})** [enable in the skills panel before use]:\n", f"**已禁用外部技能 ({len(disabled_external)})** [需在技能面板启用后才可使用]:\n")
             )
             for skill in disabled_external:
-                output += f"- {display_name(skill)} [已禁用]"
-                hint = skill.description if verbose else short_desc(skill)
+                output += f"- {display_name(skill)} [{skill_label('disabled', '已禁用')}]"
+                hint = skill_description(skill) if verbose else short_desc(skill)
                 if hint:
                     output += f" - {hint}"
                 output += f"\n  {exposure_suffix(skill)}\n\n"
@@ -345,6 +358,8 @@ class SkillsHandler:
         skill = self.agent.skill_registry.get(skill_name)
 
         if not skill or skill.disabled:
+            if active_locale() == "en":
+                return f"Skill {skill_name!r} not found or disabled. Use list_skills to check available skills."
             available = [s.name for s in self.agent.skill_registry.list_all()[:10]]
             hint = f"，当前可用技能: {', '.join(available)}" if available else ""
             return (
@@ -368,7 +383,7 @@ class SkillsHandler:
                 logger.warning("Failed to inject skill allowlist for %s: %s", skill.skill_id, e)
 
         exposed = build_skill_exposure(skill)
-        body = skill.get_body() or "(无详细指令)"
+        body = skill.get_body() or skill_label("(No detailed instructions)", "(无详细指令)")
 
         # F4: argument substitution
         if "{{" in body:
@@ -385,52 +400,50 @@ class SkillsHandler:
             skill_dir = Path(exposed.skill_path).parent
             body = self._inline_referenced_files(body, skill_dir)
 
-        output = f"# 技能: {getattr(skill, 'marketplace_name', None) or skill.name}\n\n"
+        output = f"# {skill_label('Skill', '技能')}: {skill_display_name(skill) if active_locale() == 'en' else getattr(skill, 'marketplace_name', None) or skill.name}\n\n"
         output += f"**ID**: {skill.skill_id}\n"
-        output += f"**描述**: {skill.description}\n"
+        output += f"**{skill_label('Description', '描述')}**: {skill_description(skill)}\n"
         if skill.when_to_use:
-            output += f"**适用场景**: {skill.when_to_use}\n"
-        output += f"**来源**: {exposed.origin_label}\n"
+            output += f"**{skill_label('Use when', '适用场景')}**: {skill.when_to_use}\n"
+        output += f"**{skill_label('Source', '来源')}**: {exposed.origin_label}\n"
         if exposed.skill_dir:
-            output += f"**路径**: {exposed.skill_dir}\n"
+            output += f"**{skill_label('Path', '路径')}**: {exposed.skill_dir}\n"
         if exposed.root_dir:
-            output += f"**根目录**: {exposed.root_dir}\n"
+            output += f"**{skill_label('Root directory', '根目录')}**: {exposed.root_dir}\n"
         if skill.system:
-            output += "**类型**: 系统技能\n"
-            output += f"**工具名**: {skill.tool_name}\n"
-            output += f"**处理器**: {skill.handler}\n"
+            output += skill_label("**Type**: System skill\n", "**类型**: 系统技能\n")
+            output += f"**{skill_label('Tool name', '工具名')}**: {skill.tool_name}\n"
+            output += f"**{skill_label('Handler', '处理器')}**: {skill.handler}\n"
         else:
-            output += "**类型**: 外部技能\n"
-            output += f"**使用原则**: {SKILL_INSTRUCTION_ADVISORY}\n"
+            output += skill_label("**Type**: External skill\n", "**类型**: 外部技能\n")
+            output += f"**{skill_label('Usage guidance', '使用原则')}**: {SKILL_INSTRUCTION_ADVISORY}\n"
         if exposed.instruction_only:
-            output += "**脚本**: instruction-only (no executable scripts)\n"
+            output += skill_label("**Scripts**: instruction-only (no executable scripts)\n", "**脚本**: instruction-only (no executable scripts)\n")
         else:
-            output += f"**可执行脚本**: {', '.join(exposed.scripts)}\n"
+            output += f"**{skill_label('Executable scripts', '可执行脚本')}**: {', '.join(exposed.scripts)}\n"
             if exposed.skill_dir:
-                output += f"**脚本默认工作目录**: {exposed.skill_dir}\n"
+                output += f"**{skill_label('Default script working directory', '脚本默认工作目录')}**: {exposed.skill_dir}\n"
                 output += (
-                    "**脚本导入规则**: Python 脚本执行时会把技能目录加入 PYTHONPATH；"
-                    "入口脚本依赖的模块应放在该技能目录内，不要依赖工作区根目录的游离 .py 文件。\n"
+                    skill_label("**Script imports**: Python execution adds the skill directory to PYTHONPATH; keep dependencies in that directory rather than relying on loose .py files in the workspace root.\n", "**脚本导入规则**: Python 脚本执行时会把技能目录加入 PYTHONPATH；入口脚本依赖的模块应放在该技能目录内，不要依赖工作区根目录的游离 .py 文件。\n")
                 )
         if exposed.references:
-            output += f"**参考文档**: {', '.join(exposed.references)}\n"
+            output += f"**{skill_label('References', '参考文档')}**: {', '.join(exposed.references)}\n"
         output += (
-            "**路径规则**: 技能可能来自多个目录，不要根据 workspace map 猜测 skill 文件位置；"
-            "以上面的来源和路径为准。\n"
+            skill_label("**Path rules**: Skills may come from different directories. Do not infer locations from the workspace map; use the source and paths above.\n", "**路径规则**: 技能可能来自多个目录，不要根据 workspace map 猜测 skill 文件位置；以上面的来源和路径为准。\n")
         )
         if skill.license:
-            output += f"**许可证**: {skill.license}\n"
+            output += f"**{skill_label('License', '许可证')}**: {skill.license}\n"
         if skill.compatibility:
-            output += f"**兼容性**: {skill.compatibility}\n"
+            output += f"**{skill_label('Compatibility', '兼容性')}**: {skill.compatibility}\n"
         if getattr(skill, "python_env", "") or getattr(skill, "python_dependencies", None):
-            output += f"**Python 环境**: {getattr(skill, 'python_env', '') or 'agent'}\n"
+            output += f"**{skill_label('Python environment', 'Python 环境')}**: {getattr(skill, 'python_env', '') or 'agent'}\n"
             deps = list(getattr(skill, "python_dependencies", []) or [])
             if deps:
-                output += f"**Python 依赖**: {', '.join(deps)}\n"
+                output += f"**{skill_label('Python dependencies', 'Python 依赖')}**: {', '.join(deps)}\n"
         if skill.model:
-            output += f"**推荐模型**: {skill.model}\n"
+            output += f"**{skill_label('Recommended model', '推荐模型')}**: {skill.model}\n"
         if skill.execution_context and skill.execution_context != "inline":
-            output += f"**执行模式**: {skill.execution_context}\n"
+            output += f"**{skill_label('Execution mode', '执行模式')}**: {skill.execution_context}\n"
 
         # F4: display argument schema
         if skill.arguments:

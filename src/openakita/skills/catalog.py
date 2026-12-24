@@ -29,17 +29,16 @@ if TYPE_CHECKING:
     from .categories import CategoryRegistry
     from .usage import SkillUsageTracker
 
+from ..localization import active_locale
+from .metadata_locale import skill_description, skill_display_name, skill_label
+
 logger = logging.getLogger(__name__)
 
 
 def skill_catalog_name(skill: object) -> str:
     """Keep the human-facing marketplace name paired with its callable ID."""
-    name = str(getattr(skill, "name", "") or getattr(skill, "skill_id", "skill"))
-    official = getattr(skill, "marketplace_name", None)
-    if isinstance(official, str) and official:
-        sid = str(getattr(skill, "skill_id", "") or name)
-        return f"{official} ({sid})"
-    return name
+    return skill_display_name(skill)
+
 
 DEFAULT_SKILL_METADATA_TOKEN_BUDGET = 800
 MAX_SKILL_METADATA_TOKEN_BUDGET = 1_000
@@ -108,6 +107,7 @@ Do not infer filesystem paths from the workspace map; `get_skill_info` is author
         self._category_registry = category_registry
         self._lock = threading.Lock()
         self._cached_catalog: str | None = None
+        self._cached_catalog_locale: str | None = None
         self._cached_index: str | None = None
         self._cached_compact: str | None = None
         self._cached_grouped: dict[tuple, str] = {}
@@ -167,8 +167,9 @@ Do not infer filesystem paths from the workspace map; `get_skill_info` is author
                 IM_ASSISTANT 传 "core+recommended"，LOCAL_AGENT 传 None。
         """
         catalog = self.get_index_catalog(exposure_filter=exposure_filter)
-        if exposure_filter is None:
+        if exposure_filter is None and active_locale() is None:
             self._cached_catalog = catalog
+            self._cached_catalog_locale = active_locale()
         return catalog
 
     def get_catalog(self, refresh: bool = False) -> str:
@@ -178,7 +179,7 @@ Do not infer filesystem paths from the workspace map; `get_skill_info` is author
         Args:
             refresh: 是否强制刷新
         """
-        if refresh or self._cached_catalog is None:
+        if active_locale() is not None or refresh or self._cached_catalog is None:
             return self.generate_catalog()
         return self._cached_catalog
 
@@ -237,6 +238,7 @@ Do not infer filesystem paths from the workspace map; `get_skill_info` is author
             normalized_window,
             requested_budget,
             tuple(sorted(priority)),
+            active_locale(),
         )
 
         with self._lock:
@@ -287,7 +289,7 @@ Do not infer filesystem paths from the workspace map; `get_skill_info` is author
 
             def render_entry(skill: object, description_limit: int) -> str:
                 name = skill_catalog_name(skill)
-                description = " ".join(str(getattr(skill, "description", "") or "").split())
+                description = " ".join(skill_description(skill).split())
                 if description_limit <= 0:
                     description = ""
                 elif len(description) > description_limit:
@@ -364,6 +366,7 @@ Do not infer filesystem paths from the workspace map; `get_skill_info` is author
                 exposure_filter,
                 max_tokens,
                 tuple(sorted(priority_categories or ())),
+                active_locale(),
             )
             cached = self._cached_grouped.get(cache_key)
             if cached is not None:
@@ -430,7 +433,7 @@ Do not infer filesystem paths from the workspace map; `get_skill_info` is author
                     for s in grouped[cat]:
                         when = (getattr(s, "when_to_use", "") or "").strip()
                         if not when:
-                            when = (s.description or "").split("\n")[0].strip()
+                            when = skill_description(s).split("\n")[0].strip()
                         when = when[:when_max]
                         lines.append(
                             self._safe_format(
@@ -491,7 +494,7 @@ Do not infer filesystem paths from the workspace map; `get_skill_info` is author
                         for s in grouped[cat]:
                             when = (getattr(s, "when_to_use", "") or "").strip()
                             if not when:
-                                when = (s.description or "").split("\n")[0].strip()
+                                when = skill_description(s).split("\n")[0].strip()
                             when = when[:when_max]
                             lines.append(
                                 self._safe_format(
@@ -639,7 +642,7 @@ Do not infer filesystem paths from the workspace map; `get_skill_info` is author
                 if hint:
                     b_lines.append(f"- **{skill_catalog_name(s)}**: {hint[:60]}")
                 else:
-                    desc_short = (s.description or "")[:40]
+                    desc_short = skill_description(s)[:40]
                     b_lines.append(f"- **{skill_catalog_name(s)}**: {desc_short}")
             level_b = "\n".join(b_lines)
             if len(level_b) <= budget_chars:
@@ -654,7 +657,7 @@ Do not infer filesystem paths from the workspace map; `get_skill_info` is author
         skill = self.registry.get(skill_name)
         if not skill:
             return None
-        return f"**{skill_catalog_name(skill)}**: {skill.description}"
+        return f"**{skill_catalog_name(skill)}**: {skill_description(skill)}"
 
     def generate_recommendation_hint(
         self,
@@ -710,7 +713,7 @@ Do not infer filesystem paths from the workspace map; `get_skill_info` is author
                         score += 0.5
 
             if score > 0:
-                short_desc = (s.description or "")[:40]
+                short_desc = skill_description(s)[:40]
                 candidates.append((score, skill_catalog_name(s), short_desc))
 
         if not candidates:
@@ -719,7 +722,7 @@ Do not infer filesystem paths from the workspace map; `get_skill_info` is author
         candidates.sort(key=lambda x: x[0], reverse=True)
         top = candidates[:max_hints]
         parts = [f"{name} ({desc})" for _, name, desc in top]
-        hint = "💡 可能有用的技能: " + ", ".join(parts)
+        hint = skill_label("Suggested skills: ", "💡 可能有用的技能: ") + ", ".join(parts)
 
         if len(hint) > max_chars:
             hint = hint[: max_chars - 3] + "..."
@@ -813,7 +816,7 @@ Do not infer filesystem paths from the workspace map; `get_skill_info` is author
             if not isinstance(v, str):
                 continue
             exposure: str | None = k if k else None
-            result[(exposure, 0)] = v
+            result[(exposure, 0, (), None)] = v
         return result
 
     def _write_disk_snapshot(self) -> None:
@@ -828,9 +831,11 @@ Do not infer filesystem paths from the workspace map; `get_skill_info` is author
         manifest = self._build_manifest()
         # 只持久化 max_tokens=0 的无预算版本；预算压缩版在内存中按需推导
         catalogs = {}
-        for (exposure, mt), v in self._cached_grouped.items():
-            if mt == 0:
+        for (exposure, mt, priority, locale), v in self._cached_grouped.items():
+            if mt == 0 and not priority and locale is None:
                 catalogs[exposure if exposure is not None else ""] = v
+        if not catalogs:
+            return
         payload = {
             "version": 1, "manifest": manifest, "catalogs": catalogs,
             "marketplace_names": self._marketplace_name_snapshot(),

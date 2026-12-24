@@ -75,6 +75,7 @@ class ToolSearchHandler:
             return "tool_search requires a 'query' parameter."
 
         from ..defer_config import build_search_hint
+        from ..metadata_locale import localize_tool_metadata
 
         query_tokens = _tokenize(query)
         if not query_tokens:
@@ -90,6 +91,9 @@ class ToolSearchHandler:
             if not name:
                 continue
             hint = build_search_hint(tool)
+            localized = localize_tool_metadata(tool)
+            if localized is not tool:
+                hint += " " + build_search_hint(localized)
             score = _score_tool(query_tokens, hint)
             if score > 0.1:
                 scored.append((score, tool))
@@ -117,6 +121,7 @@ class ToolSearchHandler:
 
         results = []
         for _score, tool in top:
+            tool = localize_tool_metadata(tool)
             entry = {
                 "name": tool.get("name"),
                 "description": tool.get("description", ""),

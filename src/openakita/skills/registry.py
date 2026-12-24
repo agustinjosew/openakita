@@ -375,33 +375,35 @@ class SkillEntry:
         用于将技能作为工具提供给 LLM
         系统技能使用原 tool_name，外部技能使用 skill_ 前缀
         """
+        from .metadata_locale import skill_description, skill_label
+
         if self.system and self.tool_name:
             return {
                 "name": self.tool_name,
-                "description": self.description,
+                "description": skill_description(self),
                 "input_schema": self._get_input_schema(),
                 "x-capability-origin": self.origin,
             }
 
         safe = re.sub(r"[^a-zA-Z0-9_]", "_", self.skill_id)
-        desc = f"[Skill] {self.description}"
+        desc = f"[Skill] {skill_description(self)}"
         body = self.get_body() or ""
         input_schema = self._parse_parameters_from_body(body)
 
         if input_schema is None:
             body_preview = body[:200].strip() if body else ""
             if body_preview:
-                desc = f"[Skill] {self.description}\n\n{body_preview}"
+                desc = f"[Skill] {skill_description(self)}\n\n{body_preview}"
             input_schema = {
                 "type": "object",
                 "properties": {
                     "action": {
                         "type": "string",
-                        "description": "要执行的操作",
+                        "description": skill_label("Action to execute", "要执行的操作"),
                     },
                     "params": {
                         "type": "object",
-                        "description": "操作参数",
+                        "description": skill_label("Action parameters", "操作参数"),
                     },
                 },
                 "required": ["action"],

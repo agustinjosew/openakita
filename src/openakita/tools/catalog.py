@@ -36,6 +36,9 @@ from collections import OrderedDict
 from .defer_config import STABLE_MAIN_CHAT_CORE_TOOLS
 from .definitions.base import infer_category
 
+from ..localization import active_locale, use_locale
+from .metadata_locale import localize_tool_metadata
+
 logger = logging.getLogger(__name__)
 
 
@@ -176,6 +179,7 @@ but with full schema you'll fill arguments more reliably.
         self._tools = {t["name"]: t for t in tools if t.get("name")}
         self._tool_sources: dict[str, str] = {}
         self._cached_catalog: str | None = None
+        self._cached_catalog_key: tuple[str | None, bool] | None = None
         self._deferred_tools: set[str] = set()
 
     def set_deferred_tools(self, deferred: set[str]) -> None:
@@ -270,7 +274,7 @@ but with full schema you'll fill arguments more reliably.
         # PR-R1: 按 prompt_lang 切换 header 模板。
         # lang 取值：None=按 settings.prompt_lang 自动；"zh"/"en"=显式指定。
         # 缺省回退到英文模板，保持与历史行为一致。
-        _lang = (lang or "").lower()
+        _lang = active_locale() or ""
         if not _lang:
             try:
                 from ..config import settings
@@ -282,8 +286,9 @@ but with full schema you'll fill arguments more reliably.
         catalog = self._safe_format(template, tool_list=tool_list)
         # 仅在使用默认（auto）时写缓存，显式 lang 调用走一次性路径，
         # 避免缓存被中文版污染影响后续英文调用。
-        if not lang:
+        if active_locale() is None:
             self._cached_catalog = catalog
+            self._cached_catalog_key = (active_locale(), exclude_high_freq)
 
         logger.info(
             f"Generated tool catalog with {len(self._tools)} tools (lang={_lang or 'auto'})"
@@ -304,6 +309,7 @@ but with full schema you'll fill arguments more reliably.
         for tool_name in CATALOG_EXCLUDED_TOOLS:
             tool = self._tools.get(tool_name)
             if tool:
+                tool = localize_tool_metadata(tool)
                 schemas.append(
                     {
                         "name": tool["name"],
@@ -337,6 +343,7 @@ but with full schema you'll fill arguments more reliably.
 
         entries = []
         for name, tool in tools:
+            tool = localize_tool_metadata(tool)
             desc = tool.get("short_description") or self._get_short_description(
                 tool.get("description", "")
             )
@@ -516,7 +523,8 @@ but with full schema you'll fill arguments more reliably.
         Returns:
             工具清单字符串
         """
-        if refresh or self._cached_catalog is None or deferred_tools is not None:
+        if (active_locale() is not None or refresh or self._cached_catalog is None or deferred_tools is not None
+                or self._cached_catalog_key != (active_locale(), exclude_high_freq)):
             return self.generate_catalog(
                 exclude_high_freq=exclude_high_freq,
                 deferred_tools=deferred_tools,
@@ -542,6 +550,7 @@ but with full schema you'll fill arguments more reliably.
             if redirected and redirected != tool_name:
                 tool = self._tools.get(redirected)
                 if tool:
+                    tool = localize_tool_metadata(tool)
                     return {
                         "name": tool["name"],
                         "description": tool.get("description", ""),
@@ -550,6 +559,7 @@ but with full schema you'll fill arguments more reliably.
                     }
             return None
 
+        tool = localize_tool_metadata(tool)
         return {
             "name": tool["name"],
             "description": tool.get("description", ""),
@@ -620,12 +630,16 @@ but with full schema you'll fill arguments more reliably.
         if not tool:
             return self._format_tool_not_found(tool_name)
 
+        tool = localize_tool_metadata(tool)
         deferred = getattr(self, "_deferred_tools", set())
         is_deferred = tool_name in deferred
 
         output = f"# Tool: {tool['name']}\n\n"
 
-        if resolved_from:
+        if resolved_from and active_locale() == "en":
+            output += (f"_Resolved {resolved_from} to the canonical tool name " 
+                       f"{tool['name']}. Use the canonical lowercase name._\n\n")
+        elif resolved_from:
             output += (
                 f"_⚠️ 你查询的是 `{resolved_from}`，已自动重定向到正式名 "
                 f"`{tool['name']}`。后续调用请使用下划线小写形式。_\n\n"
@@ -745,6 +759,21 @@ but with full schema you'll fill arguments more reliably.
         only_org = org_tool_count > 0 and org_tool_count == len(available)
 
         lines = [f"❌ Tool not found: {tool_name}"]
+        if active_locale() == "en":
+            if suggestions:
+                lines.append("Similar tools available on this node: " + ", ".join(suggestions))
+                lines.append(f"Use get_tool_info('{suggestions[0]}') for details.")
+            elif only_org:
+                lines.append(
+                    f"'{tool_name}' is unavailable on this node; stop searching. "
+                    "Use org_delegate_task / org_send_message / org_submit_deliverable instead."
+                )
+            else:
+                lines.append(
+                    f"'{tool_name}' is not available on this node; stop searching. "
+                    "Use the tool names listed in the system prompt."
+                )
+            return "\n".join(lines)
         if suggestions:
             lines.append("可能的相近工具（来自本节点当前可用工具集）：" + ", ".join(suggestions))
             lines.append(f"如需详情请用 get_tool_info('{suggestions[0]}') 查看。")

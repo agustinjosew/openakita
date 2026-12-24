@@ -1,0 +1,1286 @@
+{
+  "run_shell": [
+    {
+      "path": [
+        "detail"
+      ],
+      "source": "执行 Shell 命令，用于运行系统命令、创建目录、执行脚本等。\n\n**持久会话**:\n- 同一 session_id 的命令共享工作目录和环境变量\n- 用 working_directory 参数切换目录（而非 cd &&）\n- 默认 session_id=1\n\n**后台进程**:\n- block_timeout_ms 控制阻塞等待时间，默认 30000ms (30 秒)\n- 超时后命令自动转后台，输出流式写入 data/terminals/{session_id}.txt\n- 设为 0 可立即后台化（用于 dev server 等长驻进程）\n\n**Windows 特殊处理**:\n- 默认优先使用 run_powershell 执行 Windows 命令\n- 本工具仅在明确需要 bash/Git Bash/POSIX shell 语义时使用\n- UTF-8 代码页自动设置（chcp 65001）\n- 多行 python -c 自动修复",
+      "english": "Execute shell commands to run programs, create directories or run scripts. Persistent sessions: commands using the same session_id share working directory and environment variables. Use working_directory instead of cd &&; default session_id=1. block_timeout_ms defaults to 30000 (30 seconds); after timeout the command moves to the background and streams to data/terminals/{session_id}.txt. Set 0 to background immediately (e.g. dev servers). On Windows prefer run_powershell; use this tool only for explicit bash/Git Bash/POSIX semantics. UTF-8 code page (chcp 65001) is set automatically; multiline python -c is automatically repaired."
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "command",
+        "description"
+      ],
+      "source": "要执行的 Shell 命令",
+      "english": "Shell command to execute"
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "working_directory",
+        "description"
+      ],
+      "source": "工作目录（可选，持久生效于本会话）",
+      "english": "Working directory (optional; persists for this session)"
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "description",
+        "description"
+      ],
+      "source": "命令的 5-10 字简要描述",
+      "english": "Brief 5–10 word description of the command"
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "block_timeout_ms",
+        "description"
+      ],
+      "source": "阻塞等待毫秒数。默认 30000（30秒）。设为 0 立即后台化（用于 dev server 等长驻进程）。",
+      "english": "Blocking wait in milliseconds; default 30000 (30 seconds). Use 0 for immediate background execution."
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "session_id",
+        "description"
+      ],
+      "source": "终端会话 ID。同一会话的命令共享工作目录和环境变量。默认 1。",
+      "english": "Terminal session ID; working directory and environment are shared within a session. Default 1."
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "env_scope",
+        "description"
+      ],
+      "source": "Python 环境作用域，可选：agent（当前 Agent 环境，默认）、scratch（一次性临时环境）、shared（历史共享 agent-venv）。",
+      "english": "Python environment scope: agent (current Agent environment, default), scratch (temporary environment), shared (legacy shared agent-venv)."
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "timeout",
+        "description"
+      ],
+      "source": "（兼容旧参数）超时时间（秒），优先使用 block_timeout_ms",
+      "english": "Legacy timeout in seconds; prefer block_timeout_ms"
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "cwd",
+        "description"
+      ],
+      "source": "（兼容旧参数）工作目录，优先使用 working_directory",
+      "english": "Legacy working directory; prefer working_directory"
+    }
+  ],
+  "read_file": [
+    {
+      "path": [
+        "detail"
+      ],
+      "source": "读取文件内容（支持分页）。\n\n**分页参数**:\n- offset: 起始行号（1-based），默认 1\n- limit: 读取行数，默认 300\n- 如果文件超过 limit 行，结果末尾会包含 [PAGE_HAS_MORE] 提示和下一页参数。\n  这表示当前只是分页显示，不表示原文件被截断或损坏。\n\n**注意事项**:\n- 大文件自动分页，根据提示用 offset/limit 翻页\n- 二进制文件需要特殊处理",
+      "english": "Read file contents with pagination. offset is the 1-based starting line (default 1); limit is the number of lines (default 300). More pages are indicated by [PAGE_HAS_MORE] and next-page parameters, not by file corruption or truncation. Page through large files using offset/limit. Binary files require special handling."
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "path",
+        "description"
+      ],
+      "source": "文件路径",
+      "english": "File path"
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "offset",
+        "description"
+      ],
+      "source": "起始行号（1-based），默认从第 1 行开始",
+      "english": "Starting line (1-based), default 1"
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "limit",
+        "description"
+      ],
+      "source": "读取的最大行数，默认 300 行",
+      "english": "Maximum lines to read, default 300"
+    }
+  ],
+  "write_file": [
+    {
+      "path": [
+        "description"
+      ],
+      "source": "Write content to file, creating new or overwriting existing. Auto-creates parent directories.\n\nIMPORTANT behavioral rules:\n- ALWAYS prefer edit_file over write_file when modifying existing files — it's safer and more token-efficient\n- NEVER create files unless absolutely necessary for the task. Prefer editing existing files.\n- NEVER proactively create documentation files (*.md, README) unless the user explicitly asks\n- This tool will OVERWRITE the existing file — make sure this is intentional\n- Do not write content copied from a truncated tool preview or paginated read_file page (for example text containing [OUTPUT_TRUNCATED], [PAGE_HAS_MORE], or [已截断]); read the missing pages or use edit_file first\n- LARGE content (a long article / 上万~数万字 deliverable): do NOT cram it all into one write_file call — passing very large content as a single JSON argument risks being truncated in transit (content arrives incomplete or 'path' is lost). Instead write the file in sections: first write_file with the opening section, then APPEND each subsequent section with append_file (every call's content < ~6000 chars). This keeps every tool argument small and guarantees the final file is complete.\n- Uses UTF-8 encoding\n\nWhen to use write_file vs edit_file:\n- write_file: Creating entirely new files, or replacing entire file content\n- edit_file: Modifying specific parts of an existing file (preferred)",
+      "english": "Write content to file, creating new or overwriting existing. Auto-creates parent directories.\n\nIMPORTANT behavioral rules:\n- ALWAYS prefer edit_file over write_file when modifying existing files — it's safer and more token-efficient\n- NEVER create files unless absolutely necessary for the task. Prefer editing existing files.\n- NEVER proactively create documentation files (*.md, README) unless the user explicitly asks\n- This tool will OVERWRITE the existing file — make sure this is intentional\n- Do not write content copied from a truncated tool preview or paginated read_file page (for example text containing [OUTPUT_TRUNCATED], [PAGE_HAS_MORE], or [已截断]); read the missing pages or use edit_file first\n- LARGE content (a long article / tens of thousands of characters deliverable): do NOT cram it all into one write_file call — passing very large content as a single JSON argument risks being truncated in transit (content arrives incomplete or 'path' is lost). Instead write the file in sections: first write_file with the opening section, then APPEND each subsequent section with append_file (every call's content < ~6000 chars). This keeps every tool argument small and guarantees the final file is complete.\n- Uses UTF-8 encoding\n\nWhen to use write_file vs edit_file:\n- write_file: Creating entirely new files, or replacing entire file content\n- edit_file: Modifying specific parts of an existing file (preferred)"
+    },
+    {
+      "path": [
+        "detail"
+      ],
+      "source": "写入文件内容，可以创建新文件或覆盖已有文件。\n\n**适用场景**:\n- 创建新文件\n- 整体替换文件内容（比如重新生成）\n\n**注意事项**:\n- 会覆盖已存在的文件，确保这是有意的\n- 自动创建父目录（如果不存在）\n- 使用 UTF-8 编码",
+      "english": "Write file contents, creating a new file or replacing all existing content (e.g. regeneration). Existing files are overwritten; ensure this is intentional. Missing parent directories are created automatically. UTF-8 encoding."
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "path",
+        "description"
+      ],
+      "source": "文件路径。**参数名必须是 `path`**，不要写成 `filename` / `filepath` / `file_path`——虽然实现层会做别名兜底，但 schema 只认 `path`；别名兜底是最后防线，别依赖。",
+      "english": "File path. The parameter must be named path, not filename/filepath/file_path. Implementation aliases are a last resort; do not rely on them."
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "content",
+        "description"
+      ],
+      "source": "文件内容",
+      "english": "File contents"
+    }
+  ],
+  "edit_file": [
+    {
+      "path": [
+        "detail"
+      ],
+      "source": "精确字符串替换式编辑文件。\n\n**使用方法**:\n1. 先用 read_file 查看文件内容\n2. 提供要替换的原文本 (old_string) 和新文本 (new_string)\n3. old_string 必须精确匹配文件中的内容（包括缩进和空格）\n4. 如果 old_string 匹配到多处且未设 replace_all=true，会报错并提示提供更多上下文\n\n**注意事项**:\n- 自动兼容 Windows CRLF 和 Unix LF 换行符",
+      "english": "Edit files by exact string replacement. First read the file using read_file. Supply the old_string and new_string. old_string must match exactly, including whitespace and indentation. Multiple matches without replace_all=true produce an error requesting more context. Windows CRLF and Unix LF are handled automatically."
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "path",
+        "description"
+      ],
+      "source": "文件路径",
+      "english": "File path"
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "old_string",
+        "description"
+      ],
+      "source": "要替换的原文本（须精确匹配文件中的内容）",
+      "english": "Original text to replace (must match exactly)"
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "new_string",
+        "description"
+      ],
+      "source": "替换后的新文本",
+      "english": "Replacement text"
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "replace_all",
+        "description"
+      ],
+      "source": "是否替换所有匹配项，默认 false（仅替换第一处，要求唯一匹配）",
+      "english": "Replace all matches; default false (requires a unique match)."
+    }
+  ],
+  "list_directory": [
+    {
+      "path": [
+        "detail"
+      ],
+      "source": "列出目录内容，包括文件和子目录。\n\n**返回信息**:\n- 文件名和类型\n- 文件大小\n- 修改时间\n\n**注意事项**:\n- 默认最多返回 200 条目\n- 使用 pattern 过滤特定类型文件（如 \"*.py\"）\n- 使用 recursive=true 递归列出子目录",
+      "english": "List files and subdirectories, including names, types, sizes and modification times. Default maximum 200 entries. Filter filenames with pattern (e.g. *.py) and use recursive=true for subdirectories."
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "path",
+        "description"
+      ],
+      "source": "目录路径",
+      "english": "Directory path"
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "pattern",
+        "description"
+      ],
+      "source": "文件名过滤模式（如 '*.py'、'*.ts'），默认 '*'",
+      "english": "Filename filter (e.g. *.py or *.ts); default *"
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "recursive",
+        "description"
+      ],
+      "source": "是否递归列出子目录内容，默认 false",
+      "english": "Recursively list subdirectories; default false"
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "max_items",
+        "description"
+      ],
+      "source": "最大返回条目数，默认 200",
+      "english": "Maximum entries, default 200"
+    }
+  ],
+  "grep": [
+    {
+      "path": [
+        "detail"
+      ],
+      "source": "跨平台内容搜索工具（纯 Python 实现，无需 ripgrep/grep/findstr）。\n\n**参数说明**:\n- pattern: 正则表达式（如 \"def test_\"、\"class.*Error\"、\"TODO\"）\n- path: 搜索目录，默认当前目录\n- include: 文件名 glob 过滤（如 \"*.py\" 只搜 Python 文件）\n- context_lines: 显示匹配行前后的上下文行数\n- max_results: 最大返回匹配数，默认 50\n- case_insensitive: 是否忽略大小写",
+      "english": "Cross-platform content search using Python, without ripgrep/grep/findstr. pattern is a regular expression (e.g. def test_, class.*Error, TODO); path defaults to the current directory; include filters filenames via glob; context_lines controls surrounding lines; max_results defaults to 50; case_insensitive ignores case."
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "pattern",
+        "description"
+      ],
+      "source": "正则表达式搜索模式",
+      "english": "Regular-expression search pattern"
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "path",
+        "description"
+      ],
+      "source": "搜索目录，默认当前工作目录",
+      "english": "Search directory; defaults to current working directory"
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "include",
+        "description"
+      ],
+      "source": "文件名 glob 过滤（如 '*.py'、'*.ts'），不填则搜索所有文本文件",
+      "english": "Filename glob filter (e.g. *.py, *.ts); omit to search all text files"
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "context_lines",
+        "description"
+      ],
+      "source": "匹配行前后的上下文行数，默认 0",
+      "english": "Context lines before and after matches, default 0"
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "max_results",
+        "description"
+      ],
+      "source": "最大返回匹配数，默认 50",
+      "english": "Maximum matches, default 50"
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "case_insensitive",
+        "description"
+      ],
+      "source": "是否忽略大小写，默认 false",
+      "english": "Ignore case, default false"
+    }
+  ],
+  "glob": [
+    {
+      "path": [
+        "detail"
+      ],
+      "source": "按文件名模式递归搜索文件。\n\n**模式说明**:\n- \"*.py\" → 自动变为 \"**/*.py\"（递归搜索）\n- \"**/*.test.ts\" → 递归搜索所有 .test.ts 文件\n- \"*config*\" → 自动变为 \"**/*config*\"\n\n**注意事项**:\n- 自动跳过 .git、node_modules、__pycache__ 等目录\n- 结果按修改时间降序排序（最新的在前）\n- 返回相对路径列表",
+      "english": "Recursively find files by filename pattern. *.py becomes **/*.py; **/*.test.ts finds matching files recursively; *config* becomes **/*config*. Skips .git, node_modules and __pycache__. Returns relative paths ordered by modification time (newest first)."
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "pattern",
+        "description"
+      ],
+      "source": "Glob 模式（如 '*.py'、'**/test_*.ts'、'*config*'）",
+      "english": "Glob pattern (e.g. *.py, **/test_*.ts, *config*)"
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "path",
+        "description"
+      ],
+      "source": "搜索根目录，默认当前工作目录",
+      "english": "Search root; defaults to current working directory"
+    }
+  ],
+  "move_file": [
+    {
+      "path": [
+        "detail"
+      ],
+      "source": "移动或重命名文件/目录。\n\n**适用场景**:\n- 将文件移动到另一个目录\n- 移动时顺便重命名\n- 归档生成的文件\n\n**注意事项**:\n- 自动创建目标父目录\n- 执行后会验证源路径已消失、目标路径已存在\n- 如果目标是已存在目录，会把源放入该目录并保留原文件名",
+      "english": "Move or rename files/directories, including archiving generated files. Creates destination parents automatically. Verifies source no longer exists and destination exists. If destination is an existing directory, moves the source into it under its original filename."
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "src",
+        "description"
+      ],
+      "source": "源文件或目录路径",
+      "english": "Source file or directory path"
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "dst",
+        "description"
+      ],
+      "source": "目标路径；移动并重命名时传完整的新文件路径",
+      "english": "Destination path; use the full new filename when renaming"
+    }
+  ],
+  "delete_file": [
+    {
+      "path": [
+        "detail"
+      ],
+      "source": "删除文件或空目录。\n\n**适用场景**:\n- 删除生成的文件\n- 清理临时文件\n- 删除空目录\n\n**注意事项**:\n- 仅删除文件或空目录\n- 非空目录会被拒绝，需使用 run_shell 执行 rm -rf 等命令\n- 路径受安全策略保护",
+      "english": "Delete a file or empty directory, e.g. generated or temporary files. Nonempty directories are rejected; the source documentation refers to run_shell for recursive deletion. Paths are protected by security policy."
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "path",
+        "description"
+      ],
+      "source": "要删除的文件或空目录路径",
+      "english": "File or empty directory to delete"
+    }
+  ],
+  "append_file": [
+    {
+      "path": [
+        "description"
+      ],
+      "source": "Append content to the END of a file (creating it + parent dirs if missing). This is the RELIABLE way to build a LARGE document (a long article / 上万~数万字 deliverable) without truncation:\n- Passing a whole large document as ONE write_file `content` argument risks the JSON tool-call being truncated in transit (the content arrives incomplete or 'path' is lost).\n- Instead: call write_file once with the opening section, then call append_file repeatedly to add each subsequent section. Keep every single call's `content` modest (roughly < 6000 characters) so no individual tool argument is large enough to be truncated. The file on disk ends up complete.\n- append_file NEVER overwrites existing content; it only adds to the end. Uses UTF-8.\n- Prefer edit_file for surgical changes to existing text; use append_file specifically for incremental large-document assembly.",
+      "english": "Append content to the END of a file (creating it + parent dirs if missing). This is the RELIABLE way to build a LARGE document (a long article / tens of thousands of characters deliverable) without truncation:\n- Passing a whole large document as ONE write_file `content` argument risks the JSON tool-call being truncated in transit (the content arrives incomplete or 'path' is lost).\n- Instead: call write_file once with the opening section, then call append_file repeatedly to add each subsequent section. Keep every single call's `content` modest (roughly < 6000 characters) so no individual tool argument is large enough to be truncated. The file on disk ends up complete.\n- append_file NEVER overwrites existing content; it only adds to the end. Uses UTF-8.\n- Prefer edit_file for surgical changes to existing text; use append_file specifically for incremental large-document assembly."
+    },
+    {
+      "path": [
+        "detail"
+      ],
+      "source": "向文件末尾追加内容（文件或父目录不存在会自动创建）。\n\n**用途**: 可靠地分段写出超长文档（上万~数万字），避免单次 write_file 因\n内容过长导致 JSON 工具参数被截断。\n\n**推荐流程**:\n1. 先用 write_file 写入开头部分\n2. 再用 append_file 逐段追加后续内容（每次内容建议 < 6000 字符）\n3. 最终磁盘上的文件是完整的\n\n**注意事项**:\n- 只追加、绝不覆盖已有内容\n- 使用 UTF-8 编码",
+      "english": "Append content to the end of a file, creating the file and parents if needed. For very long deliverables, use write_file for the beginning and append_file for subsequent sections (recommended under 6000 characters each) to avoid truncated JSON tool arguments. The final disk file contains the complete content. Append only; never overwrite existing content. UTF-8 encoding."
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "path",
+        "description"
+      ],
+      "source": "文件路径。参数名必须是 `path`（实现层对常见别名做兜底）。",
+      "english": "File path; parameter name must be path (implementation supports common aliases)."
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "content",
+        "description"
+      ],
+      "source": "要追加到文件末尾的内容（建议单次 < 6000 字符）",
+      "english": "Content to append (recommended under 6000 characters per call)"
+    }
+  ],
+  "run_powershell": [
+    {
+      "path": [
+        "detail"
+      ],
+      "source": "Windows 通用命令执行工具（基于 PowerShell）。\n\n使用场景：\n- 运行 Python/Git/npm/pip 等 CLI 工具\n- PowerShell cmdlet（如 Get-Process, Get-ChildItem -Recurse）\n- .NET 类型操作（如 [System.IO.File]::ReadAllText()）\n- WMI/CIM 查询（如 Get-CimInstance Win32_OperatingSystem）\n- 注册表操作（如 Get-ItemProperty HKLM:\\SOFTWARE\\...）\n- COM 对象（如 New-Object -ComObject Excel.Application）\n- 管道操作（如 Get-Process | Where-Object {$_.CPU -gt 100}）",
+      "english": "General Windows command execution using PowerShell. Supports CLI tools such as Python/Git/npm/pip, cmdlets (Get-Process, Get-ChildItem -Recurse), .NET types ([System.IO.File]::ReadAllText()), WMI/CIM queries (Get-CimInstance Win32_OperatingSystem), registry operations, COM objects (New-Object -ComObject Excel.Application) and pipelines (Get-Process | Where-Object {$_.CPU -gt 100})."
+    }
+  ],
+  "tool_search": [
+    {
+      "path": [
+        "detail"
+      ],
+      "source": "搜索可用工具。当你需要某个能力但当前可见工具中没有合适的，或者看到工具描述中标注 [use tool_search to see full params] 时，使用此工具搜索。\n\n返回匹配工具的完整参数 schema，使你可以正确调用它们。",
+      "english": "Search available tools when a needed capability is missing from visible tools or a description contains [use tool_search to see full params]. Returns the full parameter schema of matching tools so they can be called correctly."
+    }
+  ],
+  "ask_user": [
+    {
+      "path": [
+        "detail"
+      ],
+      "source": "向用户提问并暂停执行，等待用户回复。支持单个问题和多个问题。\n\n**何时使用**：\n- 关键信息缺失（如：路径、账号、具体目标不明确）\n- 任务有歧义，需要用户澄清\n- 需要用户确认后才能继续（如：危险操作、多选方案）\n\n**单个简单问题**：\n- 使用 question + options 即可\n\n**多个问题 / 复杂问题**：\n- 使用 questions 数组，每个问题可以独立配置选项和单选/多选\n- question 字段作为总体说明或标题\n\n**选项（options）**：\n- 当问题有有限个选项时（如二选一、多选一），**必须**提供 options 参数\n- 用户可以直接点选，不需要手动输入\n- 默认是单选（allow_multiple=false），如需多选请设置 allow_multiple=true\n- 例如单选：\"确认还是取消？\" → options: [{id:\"confirm\",label:\"确认\"},{id:\"cancel\",label:\"取消\"}]\n- 例如多选：\"需要安装哪些功能？\" → options: [...], allow_multiple: true\n- 用户也可以选择\"其他\"手动输入，无需在 options 中包含\"其他\"选项\n\n**重要**：\n- 调用此工具后，系统会立即暂停当前任务的执行循环\n- 用户回复后，系统会在保留上下文的情况下继续执行\n- **不要**在纯文本回复中提出问题然后继续执行——文本中的问号不会触发暂停\n- 不需要提问的场景：闲聊/问候、简单确认、任务总结",
+      "english": "Ask the user and suspend execution until they reply. Use for missing essential information, ambiguity, or required confirmation (including dangerous actions and choice of alternatives). For one simple question use question + options; for multiple questions use questions with per-question options and selection modes, with question as the overall heading. For finite choices options is mandatory; the user can select directly. allow_multiple defaults to false; set true for multiple selections. Options use unique id and label, e.g. confirm/cancel. Users can enter other answers without adding an Other option. Calling this tool pauses the execution loop immediately and resumes with context after a reply. Do not ask in ordinary text and continue execution: a question mark does not pause execution. Not needed for small talk, simple acknowledgements or task summaries."
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "question",
+        "description"
+      ],
+      "source": "单个问题文本，或多问题时的总体说明/标题",
+      "english": "Single question text or overall heading for multiple questions"
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "options",
+        "description"
+      ],
+      "source": "单个问题的选项列表（简单模式）。当使用 questions 数组时，选项放在各问题中。",
+      "english": "Options for a single question; use each question’s options when using questions"
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "options",
+        "items",
+        "properties",
+        "id",
+        "description"
+      ],
+      "source": "选项唯一标识（会作为用户回复内容）",
+      "english": "Unique option ID (returned as the user answer)"
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "options",
+        "items",
+        "properties",
+        "label",
+        "description"
+      ],
+      "source": "选项显示文本",
+      "english": "Option display text"
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "allow_multiple",
+        "description"
+      ],
+      "source": "单个问题的选项是否允许多选（默认 false = 单选）。使用 questions 数组时在各问题中设置。",
+      "english": "Allow multiple selections for a single question (default false); set per question when using questions"
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "questions",
+        "description"
+      ],
+      "source": "多个问题列表。用于一次性问多个相关问题，每个问题可以有自己的选项和单选/多选设置。",
+      "english": "List of related questions, each with its own options and selection mode"
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "questions",
+        "items",
+        "properties",
+        "id",
+        "description"
+      ],
+      "source": "问题唯一标识（用于匹配用户回复）",
+      "english": "Unique question ID (matches user reply)"
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "questions",
+        "items",
+        "properties",
+        "prompt",
+        "description"
+      ],
+      "source": "问题文本",
+      "english": "Question text"
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "questions",
+        "items",
+        "properties",
+        "options",
+        "description"
+      ],
+      "source": "此问题的选项列表",
+      "english": "Options for this question"
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "questions",
+        "items",
+        "properties",
+        "options",
+        "items",
+        "properties",
+        "id",
+        "description"
+      ],
+      "source": "选项唯一标识",
+      "english": "Unique option ID"
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "questions",
+        "items",
+        "properties",
+        "options",
+        "items",
+        "properties",
+        "label",
+        "description"
+      ],
+      "source": "选项显示文本",
+      "english": "Option display text"
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "questions",
+        "items",
+        "properties",
+        "allow_multiple",
+        "description"
+      ],
+      "source": "是否允许多选（默认 false = 单选）",
+      "english": "Allow multiple selections; default false"
+    }
+  ],
+  "get_tool_info": [
+    {
+      "path": [
+        "detail"
+      ],
+      "source": "获取系统工具的详细参数定义（Level 2 披露）。\n\n**适用场景**：\n- 了解不熟悉的工具用法\n- 查看工具参数\n- 学习工具示例\n\n**建议**：\n在调用不熟悉的工具前，先用此工具了解其完整用法、参数说明和示例。",
+      "english": "Get a system tool’s detailed parameter definition (Level 2 disclosure). Use to learn unfamiliar tools, parameters, and examples before calling them."
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "tool_name",
+        "description"
+      ],
+      "source": "工具名称",
+      "english": "Tool name"
+    }
+  ],
+  "delegate_to_agent": [
+    {
+      "path": [
+        "detail"
+      ],
+      "source": "将任务委派给已有的专业 Agent。这是多 Agent 协作的**首选**方式。\n\n**适用场景**：\n- 当前任务需要另一个 Agent 的专长（如代码、数据分析、浏览器操作）\n- 拆分复杂任务到多个 Agent 协作完成\n- 需要特定技能集的 Agent 处理子任务\n\n**注意事项**：\n- 目标 Agent 必须已注册（预设或动态创建）\n- **单跳委派**：被委派的子 Agent 不会获得任何委派工具，因此无法再向下委派（不存在「孙 Agent」）。不要据此规划多层递归委派。\n- 同一个 agent_id 可以被多次委派（池自动管理并行实例）",
+      "english": "Delegate a task to an existing specialized Agent; preferred for multi-Agent collaboration. Use when specialized expertise or decomposition into subtasks is needed. Target must be registered (preset or dynamically created). Single-hop delegation: child Agents receive no delegation tools and cannot delegate recursively. The same agent_id may be delegated to multiple times; the pool manages parallel instances."
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "agent_id",
+        "description"
+      ],
+      "source": "目标 Agent Profile ID（如 'code-assistant', 'data-analyst', 'browser-agent'）",
+      "english": "Target Agent Profile ID (e.g. code-assistant, data-analyst, browser-agent)"
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "message",
+        "description"
+      ],
+      "source": "发送给目标 Agent 的任务描述",
+      "english": "Task description for the target Agent"
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "reason",
+        "description"
+      ],
+      "source": "委派原因（可选，用于日志和追踪）",
+      "english": "Optional delegation reason for logs and tracing"
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "model",
+        "description"
+      ],
+      "source": "子代理使用的模型。fast=便宜快速（适合简单任务），default=与主代理相同，capable=更强模型（适合复杂推理）",
+      "english": "Child model: fast (cheap and quick), default (same as parent), capable (stronger model for complex reasoning)"
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "context",
+        "description"
+      ],
+      "source": "为子Agent提供的背景上下文（可选）。子Agent可能看不到完整对话历史，请提供完成任务所需的关键信息（已知结论、相关约束、期望输出格式等）。",
+      "english": "Optional background context; provide conclusions, constraints and expected format because child may not see full history"
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "run_in_background",
+        "description"
+      ],
+      "source": "是否后台运行。后台子代理不阻塞主代理，结果稍后可查。",
+      "english": "Run in background; does not block parent and results can be checked later"
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "fork",
+        "description"
+      ],
+      "source": "Fork 模式：子代理继承当前完整对话上下文和 prompt cache。省略 agent_id 时自动开启 fork 模式，创建自身的克隆体。适用场景：需要子代理理解完整对话背景来处理子任务。",
+      "english": "Fork mode inherits full conversation and prompt cache. Omitting agent_id enables fork mode automatically; use when the child needs full context."
+    }
+  ],
+  "delegate_parallel": [
+    {
+      "path": [
+        "detail"
+      ],
+      "source": "同时委派任务给多个 Agent 并行执行。\n\n**核心规则**：\n- 同类任务（如多个调研任务）→ 用**同一个最合适的 agent_id**，系统自动为每个任务创建独立副本\n- 异类任务（如调研+编码+数据分析）→ 才分配给不同专业 Agent\n- **严禁**为了凑并行把任务分给不对口的 Agent\n\n**注意事项**：\n- 所有任务并行执行，结果一起返回\n- 各任务之间不能有依赖关系（有依赖请用 delegate_to_agent 串行委派）\n- 对同一个 agent_id 发多个任务时，系统自动创建独立实例",
+      "english": "Delegate independent tasks to multiple Agents concurrently. Use the same best-fit agent_id for similar tasks; independent instances are created automatically. Use different specialists only for different types of task. Never assign tasks to unsuitable Agents just for parallelism. Results return together; dependent tasks must be delegated sequentially with delegate_to_agent."
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "context",
+        "description"
+      ],
+      "source": "所有子任务共享的背景上下文（可选）。子Agent可能看不到完整对话历史，请提供完成任务所需的关键信息（已知结论、相关约束、期望输出格式等）。此字段会自动添加到每个子任务的 context 前面。",
+      "english": "Shared optional context for all subtasks; provide conclusions, constraints and expected output because child Agents may not see full history. Prepended to each subtask context."
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "tasks",
+        "items",
+        "properties",
+        "agent_id",
+        "description"
+      ],
+      "source": "目标 Agent Profile ID",
+      "english": "Target Agent Profile ID"
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "tasks",
+        "items",
+        "properties",
+        "message",
+        "description"
+      ],
+      "source": "发送给该 Agent 的任务描述",
+      "english": "Task description for this Agent"
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "tasks",
+        "items",
+        "properties",
+        "reason",
+        "description"
+      ],
+      "source": "委派原因（可选）",
+      "english": "Optional delegation reason"
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "tasks",
+        "items",
+        "properties",
+        "context",
+        "description"
+      ],
+      "source": "为该子Agent提供的额外背景上下文（可选，与顶层context合并）",
+      "english": "Additional optional background context for this child, merged with top-level context"
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "tasks",
+        "description"
+      ],
+      "source": "要并行执行的任务列表（2-5个）",
+      "english": "List of parallel tasks (2–5)"
+    }
+  ],
+  "search_memory": [
+    {
+      "path": [
+        "detail"
+      ],
+      "source": "搜索相关记忆。\n\n**适用场景**：\n- 回忆过去的信息\n- 查找用户偏好\n- 检查已学习的模式\n\n**搜索方式**：\n- 关键词匹配\n- 可按类型过滤",
+      "english": "Search relevant memories by keyword, optionally filtered by type. Use to recall earlier information, user preferences or learned patterns."
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "query",
+        "description"
+      ],
+      "source": "搜索关键词",
+      "english": "Search keywords"
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "type",
+        "description"
+      ],
+      "source": "记忆类型过滤（可选）",
+      "english": "Optional memory type filter"
+    }
+  ],
+  "add_memory": [
+    {
+      "path": [
+        "description"
+      ],
+      "source": "Record durable information for future conversations: user preferences, persistent rules, reusable patterns, and error lessons. Do not use for one-off task requests, normal task completion reports, temporary file outputs, or current-task parameters. NOTE: For structured user profile fields (name, work_field, os, etc.), use update_user_profile instead. Use add_memory for free-form, unstructured information that doesn't fit profile fields. SCOPE RULE: when the user explicitly asks for cross-session / long-term / permanent persistence (e.g. '下次也能查到', '永久保存', '长期记住', 'cross-session'), pass scope=\"global\". When the fact is only useful within the current task / session, pass scope=\"session\". Default scope=\"auto\" lets the system decide.",
+      "english": "Record durable information for future conversations: user preferences, persistent rules, reusable patterns, and error lessons. Do not use for one-off task requests, normal task completion reports, temporary file outputs, or current-task parameters. NOTE: For structured user profile fields (name, work_field, os, etc.), use update_user_profile instead. Use add_memory for free-form, unstructured information that doesn't fit profile fields. SCOPE RULE: when the user explicitly asks for cross-session / long-term / permanent persistence (e.g. 'available in future sessions', 'save permanently', 'remember long-term', 'cross-session'), pass scope=\"global\". When the fact is only useful within the current task / session, pass scope=\"session\". Default scope=\"auto\" lets the system decide."
+    },
+    {
+      "path": [
+        "detail"
+      ],
+      "source": "记录重要信息到长期记忆。\n\n**适用场景**：\n- 学习用户偏好\n- 保存成功模式\n- 记录错误教训\n\n**不要记录**：\n- 一次性任务请求（下载/搜索/整理/生成某个东西）\n- 普通完成报告、交付文件路径、临时参数\n- 当前任务流水账；这些由会话和情节记录承载\n\n**记忆类型**：\n- fact: 事实信息（默认）\n- preference: 用户偏好\n- skill: 技能知识\n- error: 错误教训\n- rule: 规则约定\n- experience: 可复用经验\n\n**重要性**：0-1 的数值，越高越重要\n\n**作用范围 scope**（重要）：\n- `auto`（默认）：由系统启发式判断 global / session\n- `global`：写入跨会话永久记忆。**当用户明确说\"永久保存 / 长期记住 / 下次新会话也能查到 / 跨会话 / 一直记着 / 别忘了\"时，必须用 global**\n- `session`：仅当前会话内可见。适合任务级临时事实\n\n不要在用户口头要求\"长期保存\"时仍传 auto——auto 的启发式只能识别少量句式，会漏判。",
+      "english": "Record important information in long-term memory: user preferences, successful patterns and error lessons. Do not record one-time tasks, routine completion reports, temporary deliverables/parameters or current-task logs, which are handled by session and episode records. Types: fact (default), preference, skill, error, rule, experience. Importance is 0–1. scope auto (default) uses heuristics; global persists across sessions and is mandatory when the user explicitly requests permanent, long-term or cross-session retention; session is visible only in the current conversation for temporary task facts. Do not use auto when the user explicitly asks for long-term retention."
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "content",
+        "description"
+      ],
+      "source": "要记住的内容",
+      "english": "Content to remember"
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "type",
+        "description"
+      ],
+      "source": "记忆类型（默认 fact）",
+      "english": "Memory type, default fact"
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "importance",
+        "description"
+      ],
+      "source": "重要性（0-1）",
+      "english": "Importance (0–1)"
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "scope",
+        "description"
+      ],
+      "source": "作用范围。auto=系统判断（默认）；global=跨会话永久持久化（用户明确要求长期/永久/下次也能查到时必须用 global）；session=仅当前会话可见的任务级事实",
+      "english": "Scope: auto (system decides, default); global (persistent across sessions, mandatory for explicit long-term/permanent requests); session (current-session task facts)"
+    }
+  ],
+  "get_skill_info": [
+    {
+      "path": [
+        "detail"
+      ],
+      "source": "获取技能的详细信息和指令（Level 2 披露）。\n\n**返回信息**：\n- 完整的 SKILL.md 内容（经参数替换后）\n- 使用说明\n- 可用脚本列表\n- 参考文档列表\n- 参数定义（如有）\n\n**适用场景**：\n- 了解技能的使用方法\n- 查看技能的完整能力\n- 学习技能参数",
+      "english": "Get detailed skill instructions (Level 2 disclosure). Returns complete SKILL.md after argument substitution, usage instructions, available scripts, references and parameter definitions if present. Use to understand how to use a skill, its capabilities and parameters."
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "skill_name",
+        "description"
+      ],
+      "source": "技能名称",
+      "english": "Skill name"
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "args",
+        "description"
+      ],
+      "source": "传递给技能的参数（可选，用于占位符替换）",
+      "english": "Optional skill arguments for placeholder substitution"
+    }
+  ],
+  "knowledge_list": [
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "knowledge_base_id",
+        "description"
+      ],
+      "source": "已配置的知识库 ID。省略时浏览全部已选知识库；工具返回中会包含可用 ID。",
+      "english": "Configured knowledge base ID; omit to browse all selected bases. Results include available IDs."
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "provider",
+        "description"
+      ],
+      "source": "可选的云知识库提供方；省略时查询全部已启用连接。",
+      "english": "Optional cloud knowledge provider; omit to query all enabled connections"
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "folder_id",
+        "description"
+      ],
+      "source": "要浏览的文件夹 ID；省略时浏览根目录。",
+      "english": "Folder ID to browse; omit for root"
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "cursor",
+        "description"
+      ],
+      "source": "上一页返回的 next_cursor；首页留空。",
+      "english": "next_cursor from previous page; omit for first page"
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "limit",
+        "description"
+      ],
+      "source": "每个知识库返回的最大条目数（1-50，默认 20）。",
+      "english": "Maximum items per knowledge base (1–50, default 20)"
+    }
+  ],
+  "knowledge_search": [
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "query",
+        "description"
+      ],
+      "source": "要在知识库中搜索的问题或关键词。",
+      "english": "Question or keywords to search in knowledge bases"
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "knowledge_base_id",
+        "description"
+      ],
+      "source": "已配置的知识库 ID；省略时搜索全部已选知识库。",
+      "english": "Configured knowledge base ID; omit to search all selected bases"
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "provider",
+        "description"
+      ],
+      "source": "可选的云知识库提供方；省略时搜索全部已启用连接。",
+      "english": "Optional cloud provider; omit to search all enabled connections"
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "cursor",
+        "description"
+      ],
+      "source": "上一页返回的 next_cursor；仅在指定 knowledge_base_id 时使用。",
+      "english": "next_cursor from previous page; only when knowledge_base_id is specified"
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "limit",
+        "description"
+      ],
+      "source": "最大返回结果数（1-20，默认使用连接配置）。",
+      "english": "Maximum results (1–20, defaults to connection settings)"
+    }
+  ],
+  "knowledge_read": [
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "media_id",
+        "description"
+      ],
+      "source": "knowledge_search 或 knowledge_list 返回的媒体 ID。",
+      "english": "Media ID returned by knowledge_search or knowledge_list"
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "knowledge_base_id",
+        "description"
+      ],
+      "source": "该条目所属、且已在设置中选中的知识库 ID。",
+      "english": "Knowledge base ID containing the item, selected in settings"
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "parent_folder_id",
+        "description"
+      ],
+      "source": "搜索或列表结果返回的父文件夹 ID；根目录可留空。",
+      "english": "Parent folder ID returned by search/list; may be empty for root"
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "provider",
+        "description"
+      ],
+      "source": "搜索结果返回的提供方；建议原样传入。",
+      "english": "Provider returned by search; pass unchanged if possible"
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "start_page",
+        "description"
+      ],
+      "source": "PDF 起始页码，从 1 开始（默认 1）。",
+      "english": "Starting PDF page, 1-based (default 1)"
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "max_pages",
+        "description"
+      ],
+      "source": "本次最多读取页数（1-50，默认 20）。",
+      "english": "Maximum pages for this read (1–50, default 20)"
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "max_chars",
+        "description"
+      ],
+      "source": "本次最多返回字符数（1000-80000，默认 40000）。",
+      "english": "Maximum characters (1000–80000, default 40000)"
+    }
+  ],
+  "list_skills": [
+    {
+      "path": [
+        "detail"
+      ],
+      "source": "列出已安装的技能（遵循 Agent Skills 规范）。\n\n**返回信息**：\n- 技能名称\n- 默认只返回极短摘要，避免把全量技能描述灌入上下文\n- 是否可自动调用\n\n**适用场景**：\n- 查看可用技能\n- 为任务查找合适的技能\n- 验证技能安装状态\n\n**按需展开**：\n- 需要完整清单描述时传 `verbose=true`\n- 需要路径排查时传 `include_paths=true`\n- 要真正使用某个技能时，优先调用 `get_skill_info(skill_name)` 获取完整说明",
+      "english": "List installed skills according to Agent Skills specification. Returns name, a very short summary by default to limit context, and automatic invocation status. Use to discover skills or verify installation. Use verbose=true for full catalog descriptions, include_paths=true to troubleshoot installation paths; call get_skill_info(skill_name) before using a skill."
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "verbose",
+        "description"
+      ],
+      "source": "是否返回完整技能描述。默认 false，仅返回紧凑目录。",
+      "english": "Return full descriptions; default false (compact catalog)"
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "include_paths",
+        "description"
+      ],
+      "source": "是否包含技能目录路径。默认 false；需要排查安装位置时才打开。",
+      "english": "Include skill directory paths; default false, enable only for installation troubleshooting"
+    }
+  ],
+  "run_skill_script": [
+    {
+      "path": [
+        "detail"
+      ],
+      "source": "运行技能的**预置脚本**。\n\n**⚠️ 重要提醒**：\n很多技能（xlsx, docx, pptx, pdf, algorithmic-art 等）是**指令型技能**，它们不提供可执行脚本。\n如果 run_skill_script 报告 \"Script not found\" 或 \"no executable scripts\"，说明该技能没有预置脚本。\n此时**不要重试 run_skill_script**，而应：\n1. 用 get_skill_info 读取技能的完整指令\n2. 按照指令编写 Python 代码\n3. 用平台命令工具执行代码（Windows 优先 run_powershell；需要 bash/POSIX 语义时用 run_shell）\n\n**适用场景**：\n- 执行技能内预置的脚本（如 recalc.py 等）\n- 必须先确认技能有可用脚本\n\n**使用方法**：\n1. 先用 get_skill_info 了解可用脚本列表\n2. 仅当技能有可执行脚本时使用本工具\n3. 如果失败提示\"no executable scripts\"，改用平台命令工具执行代码\n\n**创建可复用工具时的目录规则**：\n- 新工具必须创建为技能目录：`skills/<skill-id>/SKILL.md`\n- 可执行入口放在技能根目录或 `skills/<skill-id>/scripts/` 下\n- 入口脚本导入的 Python 模块必须放在同一个技能目录内\n- 不要把工作区根目录的 `*.py` 当成已安装技能；根目录脚本只能作为临时测试文件\n\n**配置缺失处理**：\n如果脚本因缺少配置（API Key/凭据/路径等）而失败，应主动帮用户完成配置（引导获取、写入配置文件），而不是告诉用户\"缺少XX无法使用\"。\n\n**Python 环境**：\n声明了 `metadata.openakita.python.dependencies` 的技能会在执行前准备独立 skill venv；未声明依赖的 Python 脚本优先使用当前 Agent 环境。",
+      "english": "Run a bundled skill script. Many skills (xlsx, docx, pptx, pdf, algorithmic-art) are instruction-only. If Script not found or no executable scripts is returned, do not retry this tool; read full instructions with get_skill_info, write Python code following them, then execute with the platform command tool (Windows prefer run_powershell; use run_shell for bash/POSIX). Confirm available scripts with get_skill_info first. Reusable tools must use skills/<skill-id>/SKILL.md; executable entries belong in the skill root or scripts/ directory, imported modules in the same skill directory. Workspace root .py files are temporary tests, not installed skills. If configuration is missing (API key, credentials, path), guide the user through configuration rather than simply reporting it unavailable. Declared metadata.openakita.python.dependencies prepares a separate skill venv; scripts without dependencies prefer the current Agent environment."
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "skill_name",
+        "description"
+      ],
+      "source": "技能名称",
+      "english": "Skill name"
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "script_name",
+        "description"
+      ],
+      "source": "脚本文件名（如 get_time.py）",
+      "english": "Script filename (e.g. get_time.py)"
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "args",
+        "description"
+      ],
+      "source": "命令行参数",
+      "english": "Command-line arguments"
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "cwd",
+        "description"
+      ],
+      "source": "脚本执行的工作目录（可选，默认为技能目录。处理用户文件时建议传入文件所在目录）",
+      "english": "Optional working directory, defaults to skill directory; prefer the user file directory when processing user files"
+    }
+  ],
+  "web_search": [
+    {
+      "path": [
+        "detail"
+      ],
+      "source": "通过当前激活的搜索源进行网页搜索。\n\n**搜索源（Provider）**：\n- 用户在「配置 → 工具与技能 → 搜索源」面板配置激活源（博查/Tavily/SearXNG/Jina/DuckDuckGo）\n- 留空时按优先级自动检测可用源（bocha → tavily → searxng → jina → duckduckgo）\n- DuckDuckGo 在国内常无法访问，请用户配置博查/Tavily 等替代源\n\n**适用场景**：\n- 查找最新信息\n- 验证事实\n- 查阅文档\n- 回答需要最新知识的问题\n\n**参数说明**：\n- query: 搜索关键词\n- max_results: 最大结果数（1-20，默认 5）\n- region: 地区代码（默认 wt-wt 全球，cn-zh 中国）\n- safesearch: 安全搜索级别（on/moderate/off）\n- provider: 显式指定搜索源 ID（可选；不传则按用户配置/auto-detect）\n- timeout_seconds: 单次搜索等待上限，0 表示不限；超时只跳过本次源，不代表任务失败\n\n**失败时**：如果工具返回 \"[搜索源未配置] ...\" 或 \"[搜索 API Key 无效] ...\" 等\n[xxx] 开头的提示，请直接告诉用户去 OpenAkita 桌面端「配置 → 工具与技能 → 搜索源」\n配置/更新 Key，并停止重试同一查询。",
+      "english": "Search the web using the configured active provider. Providers: Bocha, Tavily, SearXNG, Jina, DuckDuckGo; configured in desktop Configuration → Tools and Skills → Search Providers. Auto-detection priority: bocha, tavily, searxng, jina, duckduckgo. DuckDuckGo often cannot be reached in China; ask user to configure an alternative. Use for current information, fact checking and documentation. query is keywords; max_results 1–20 default 5; region wt-wt global or cn-zh China; safesearch on/moderate/off; provider optional explicit ID; timeout_seconds 0 means unlimited, timeout only skips this provider rather than failing the task. If a bracketed error such as [搜索源未配置] or [搜索 API Key 无效] appears, guide the user to configure/update their key in Search Providers and stop retrying the same query."
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "query",
+        "description"
+      ],
+      "source": "搜索关键词",
+      "english": "Search keywords"
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "max_results",
+        "description"
+      ],
+      "source": "最大结果数（1-20，默认 5）",
+      "english": "Maximum results (1–20, default 5)"
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "region",
+        "description"
+      ],
+      "source": "地区代码（默认 wt-wt 全球，cn-zh 中国）",
+      "english": "Region code (default wt-wt global, cn-zh China)"
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "safesearch",
+        "description"
+      ],
+      "source": "安全搜索级别（on/moderate/off）",
+      "english": "Safe search level (on/moderate/off)"
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "provider",
+        "description"
+      ],
+      "source": "可选：显式指定搜索源 ID（bocha/tavily/searxng/jina/duckduckgo）；不传则按配置/auto-detect",
+      "english": "Optional provider ID (bocha/tavily/searxng/jina/duckduckgo); omit to use settings or auto-detection"
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "timeout_seconds",
+        "description"
+      ],
+      "source": "单次外部搜索等待上限（秒），0=不限；超时后请换源或基于已获取信息继续",
+      "english": "External search timeout in seconds; 0 means unlimited. On timeout, switch providers or use available information."
+    }
+  ],
+  "web_fetch": [
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "url",
+        "description"
+      ],
+      "source": "完整 URL（必须包含 https:// 等协议前缀）",
+      "english": "Full URL including protocol such as https://"
+    },
+    {
+      "path": [
+        "input_schema",
+        "properties",
+        "max_length",
+        "description"
+      ],
+      "source": "最大返回字符数，默认 15000",
+      "english": "Maximum returned characters, default 15000"
+    }
+  ],
+  "get_workspace_map": [
+    {
+      "path": [
+        "description"
+      ],
+      "source": "获取工作区目录结构和关键路径说明。涉及系统文件（日志/配置/会话/媒体/截图等）时先调用此工具了解目录布局。",
+      "english": "Get workspace directory structure and key paths. Call before accessing application files (logs/configuration/sessions/media/screenshots)."
+    },
+    {
+      "path": [
+        "detail"
+      ],
+      "source": "获取工作区的完整目录结构和关键路径说明。\n\n**返回内容**：\n- 工作区根目录下的核心目录结构（data/, logs/, skills/, mcps/ 等）\n- 各目录的用途说明\n- 关键文件路径（配置文件、日志文件、会话文件、媒体文件等）\n\n**适用场景**：\n- 需要查找日志文件位置（如 data/logs/）\n- 需要了解配置文件在哪里（如 .env, data/mcp/）\n- 需要定位截图/媒体文件（如 data/screenshots/）\n- 需要了解会话历史存储位置\n- 用户问\"XX文件在哪\"时\n\n**建议**：\n- 涉及文件系统操作前先调用此工具，避免盲目搜索\n- 返回结果会根据实际存在的目录动态生成",
+      "english": "Get full workspace directory structure and key paths, including core directories (data/, logs/, skills/, mcps/), their purpose and key files (configuration, logs, sessions, media). Use to locate logs, configuration such as .env or data/mcp/, media/screenshots in data/screenshots/, session history or requested files. Call before filesystem operations to avoid blind searches. Output reflects actual existing directories."
+    }
+  ],
+  "get_user_profile": [
+    {
+      "path": [
+        "detail"
+      ],
+      "source": "获取当前用户档案信息摘要。\n\n**返回信息**：\n- 已填写的档案项\n- 用户偏好设置\n- 工作相关信息\n\n**适用场景**：\n- 检查已知的用户信息\n- 个性化响应",
+      "english": "Get a summary of the current user profile, including completed fields, preferences and work-related information. Use to check known user information and personalize responses."
+    }
+  ]
+}

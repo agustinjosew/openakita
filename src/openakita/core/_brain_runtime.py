@@ -1009,7 +1009,10 @@ class Brain:
         duplicate_names: list[str] = []
         seen_names: set[str] = set()
 
+        from ..tools.metadata_locale import localize_tool_metadata
+
         for tool in tools:
+            tool = localize_tool_metadata(tool)
             name = tool.get("name", "")
             description = tool.get("detail") or tool.get("description", "")
             schema = tool.get("input_schema", {})

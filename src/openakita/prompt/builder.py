@@ -840,9 +840,6 @@ def _select_base_prompt(model_id: str, agent_voice: str = "") -> str:
         return ""
 
     models_dir = Path(__file__).parent / "models"
-    if not models_dir.exists():
-        return ""
-
     model_lower = model_id.lower()
 
     # 按模型族匹配
@@ -854,6 +851,9 @@ def _select_base_prompt(model_id: str, agent_voice: str = "") -> str:
         target = "gemini.txt"
     else:
         target = "default.txt"
+
+    if prompt_locale() == "en":
+        return _apply_agent_voice(_load_prompt_asset(f"en/models/{target}"), agent_voice)
 
     prompt_file = models_dir / target
     if not prompt_file.exists():
@@ -1044,7 +1044,7 @@ def _get_current_time(timezone_name: str = "Asia/Shanghai") -> str:
     return datetime.now(tz).strftime("%Y-%m-%d %H:%M:%S")
 
 
-_runtime_section_cache: tuple[float, str, str] | None = None  # (timestamp, cwd, result)
+_runtime_section_cache: tuple[float, str, str, str] | None = None  # (timestamp, cwd, locale, result)
 _RUNTIME_CACHE_TTL = 30.0
 
 
@@ -1059,11 +1059,11 @@ def _build_runtime_section(working_directory: str | None = None) -> str:
         cwd = str(current_working_directory())
     now = _time.monotonic()
     if _runtime_section_cache:
-        ts, cached_cwd, cached_result = _runtime_section_cache
-        if now - ts < _RUNTIME_CACHE_TTL and cached_cwd == cwd:
+        ts, cached_cwd, cached_locale, cached_result = _runtime_section_cache
+        if now - ts < _RUNTIME_CACHE_TTL and cached_cwd == cwd and cached_locale == prompt_locale():
             return cached_result
     result = _build_runtime_section_uncached(cwd)
-    _runtime_section_cache = (now, cwd, result)
+    _runtime_section_cache = (now, cwd, prompt_locale(), result)
     return result
 
 
@@ -1076,6 +1076,8 @@ def _build_runtime_section_compact(working_directory: str | None = None) -> str:
 
         cwd = str(current_working_directory())
     shell_type = "PowerShell" if platform.system() == "Windows" else "bash"
+    if prompt_locale() == "en":
+        return f"## Runtime environment\n\n- Platform: {platform.system()} ({shell_type})\n- Current working directory: {cwd}"
     return f"## 运行环境\n\n- 平台: {platform.system()} ({shell_type})\n- 当前工作目录: {cwd}"
 
 
@@ -1109,22 +1111,22 @@ def _build_runtime_section_uncached(working_directory: str | None = None) -> str
     try:
         browser_lock = settings.project_root / "data" / "browser.lock"
         if browser_lock.exists():
-            tool_status.append("- **浏览器**: 可能已启动（检测到 lock 文件）")
+            tool_status.append(("- **Browser**: may be running (lock file detected)" if prompt_locale() == "en" else "- **浏览器**: 可能已启动（检测到 lock 文件）"))
         else:
-            tool_status.append("- **浏览器**: 未启动（需要先调用 browser_open）")
+            tool_status.append(("- **Browser**: not running (call browser_open first)" if prompt_locale() == "en" else "- **浏览器**: 未启动（需要先调用 browser_open）"))
     except Exception:
-        tool_status.append("- **浏览器**: 状态未知")
+        tool_status.append(("- **Browser**: unknown status" if prompt_locale() == "en" else "- **浏览器**: 状态未知"))
 
     try:
         mcp_config = settings.project_root / "data" / "mcp_servers.json"
         if mcp_config.exists():
-            tool_status.append("- **MCP 服务**: 配置已存在")
+            tool_status.append(("- **MCP services**: configuration exists" if prompt_locale() == "en" else "- **MCP 服务**: 配置已存在"))
         else:
-            tool_status.append("- **MCP 服务**: 未配置")
+            tool_status.append(("- **MCP services**: not configured" if prompt_locale() == "en" else "- **MCP 服务**: 未配置"))
     except Exception:
-        tool_status.append("- **MCP 服务**: 状态未知")
+        tool_status.append(("- **MCP services**: unknown status" if prompt_locale() == "en" else "- **MCP 服务**: 状态未知"))
 
-    tool_status_text = "\n".join(tool_status) if tool_status else "- 工具状态: 正常"
+    tool_status_text = "\n".join(tool_status) if tool_status else ("- Tool status: normal" if prompt_locale() == "en" else "- 工具状态: 正常")
 
     # --- Shell 提示 ---
     shell_hint = ""
@@ -1134,6 +1136,14 @@ def _build_runtime_section_uncached(working_directory: str | None = None) -> str
             "请使用 `write_file` 写 Python 脚本 + `run_powershell` 执行 `python xxx.py`。"
             "Windows 下命令执行默认优先使用 `run_powershell`；只有明确需要 bash/Git Bash 语义时才用 `run_shell`。"
         )
+
+        if prompt_locale() == "en":
+            shell_hint = (
+                "\n- **Shell note**: On Windows, process complex text (regex, JSON/HTML parsing, "
+                "batch file operations) using write_file to create Python scripts and "
+                "run_powershell to execute python xxx.py. Prefer run_powershell for Windows "
+                "commands; use run_shell only when bash/Git Bash semantics are explicitly needed."
+            )
 
     # --- 系统环境 ---
     system_encoding = _sys.getdefaultencoding()
@@ -1160,9 +1170,42 @@ def _build_runtime_section_uncached(working_directory: str | None = None) -> str
         if cmd == "pip" and _sys.platform == "win32" and not _python_in_path_ok:
             continue
         path_tools.append(cmd)
-    path_tools_str = ", ".join(path_tools) if path_tools else "无"
+    path_tools_str = ", ".join(path_tools) if path_tools else ("None" if prompt_locale() == "en" else "无")
 
     current_cwd = working_directory or str(settings.project_root)
+
+    if prompt_locale() == "en":
+        return f"""## Runtime environment
+
+- **OpenAkita version**: {version_str}
+- **Deployment mode**: {deploy_mode}
+- **Operating system**: {platform.system()} {platform.release()} ({platform.machine()})
+- **Configured workspace**: {settings.project_root}
+- **Current working directory**: {current_cwd}
+- **OpenAkita data root**: {settings.openakita_home}
+- **Workspace information**: Call `get_workspace_map` before accessing application files (logs, configuration, data or screenshots).
+- **Temporary directory**: data/temp/{shell_hint}
+
+### Python environment
+{python_info}
+
+### System environment
+- **System encoding**: {system_encoding}
+- **Default locale**: {locale_str}
+- **Shell**: {shell_type}
+- **Tools on PATH**: {path_tools_str}
+
+### Tool execution boundary (required)
+
+- Shell commands, pip install, GUI programs and browser automation execute on the host and graphical session or headless environment of the current OpenAkita process.
+- This is not necessarily the device from which the user sends messages (IM, phone, another computer, Feishu or DingTalk client). GUI windows will not automatically appear on the user's screen and software will not automatically be installed on their computer.
+- For user-visible local windows, local installations or in-game overlays, provide deliverables (scripts or `deliver_artifacts`), commands or steps the user can execute locally, or explain that a local OpenAkita instance or remote desktop to the same machine is needed. Never claim effects on the user's device solely from a successful host command.
+- For web applications requiring phone/LAN/remote access, avoid hardcoding localhost or 127.0.0.1 as the frontend API address. Prefer relative URLs (/api/...) or derive same-origin addresses from window.location. The server must listen on an address accessible to the target device (usually 0.0.0.0); verify the page and key APIs using the LAN URL. If access fails, briefly mention Wi-Fi, firewall, binding or port conflicts rather than lengthy troubleshooting.
+
+## Tool availability
+{tool_status_text}
+
+**Important:** Browser, variable and connection state is lost after a service restart. Check live state with tools before execution. If tools are unavailable, provide a text response and explain the limitation."""
 
     return f"""## 运行环境
 
@@ -1416,7 +1459,7 @@ def _detect_deploy_mode() -> str:
     from ..runtime_env import IS_FROZEN
 
     if IS_FROZEN:
-        return "bundled (PyInstaller 打包)"
+        return "bundled (PyInstaller)" if prompt_locale() == "en" else "bundled (PyInstaller 打包)"
 
     # 检查 editable install (pip install -e)
     try:
@@ -1464,6 +1507,53 @@ def _build_python_info(
         in_venv = _sys.prefix != _sys.base_prefix
         env_type = "venv" if in_venv else "system"
         mode = f"{mode} ({env_type})"
+
+    if prompt_locale() == "en":
+        lines = [
+            "### OpenAkita backend environment",
+            f"- Backend interpreter: {app_python}",
+            f"- Backend virtual environment: {app_venv or 'Current Python environment'}",
+            "- Purpose: Run OpenAkita services, MCP and built-in tools",
+            "- Do not use it to install temporary script dependencies",
+            f"- Current mode: {mode}",
+            "",
+            "### Agent script environment",
+            f"- Script interpreter: {agent_python or 'Unavailable'}",
+            f"- pip install target: {pip_target}",
+            f"- Agent virtual environment: {agent_venv or 'Unavailable'}",
+            f"- Default pip index: {pip_index}",
+        ]
+        if trusted_host:
+            lines.append(f"- pip trusted-host: {trusted_host}")
+
+        if can_pip_install:
+            lines.append(
+                "- Run scripts with `python script.py`. For dependencies, first identify the current Agent, skill or project environment; do not pollute shared agent-venv by default."
+            )
+        else:
+            fallback_venv = settings.project_root / "data" / "venv"
+            lines.extend(
+                [
+                    "- **Agent Python unavailable**: pip install is currently unavailable; do not pretend dependencies can be installed.",
+                    f"- Available fallback path: {fallback_venv}",
+                ]
+            )
+        if legacy_mode:
+            lines.append(
+                "- **Compatibility mode**: Legacy PyInstaller fallback is active; dynamic pip install may be unreliable."
+            )
+        lines.extend(
+            [
+                "",
+                "### Environment isolation rules",
+                "- Agents may have separate agent-scoped virtual environments; prefer the current Agent environment for long-term dependencies.",
+                "- Use the skill-scoped virtual environment before running bundled skill Python scripts with declared dependencies.",
+                "- Prefer the user project environment when it has .venv, pyproject.toml, requirements.txt or uv.lock.",
+                "- Use scratch or temporary environments for one-time exploratory dependencies instead of writing to shared agent-venv.",
+            ]
+        )
+
+        return "\n".join(lines)
 
     lines = [
         "### OpenAkita 后端环境",
